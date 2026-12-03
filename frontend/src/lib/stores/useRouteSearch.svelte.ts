@@ -96,8 +96,10 @@ export function useRouteSearch() {
 	let selectedRouteIndex = $state(0);
 	let weatherFailed = $state(false);
 	let weatherRequestVersion = 0;
+	let routeRequestVersion = 0;
 	let tileRefreshPending = false;
-	const weatherByOption = new WeakMap<RouteData, WeatherPoint[]>();
+	let tileRefreshNotify = false;
+	const weatherByOption = new WeakMap<RouteData, { points: WeatherPoint[]; fetchedAt: number }>();
 
 	let canSearch = $derived(!!originCoords && !!destCoords);
 	let hasRoute = $derived(routeCoords.length >= 2);
@@ -182,13 +184,16 @@ export function useRouteSearch() {
 				stopType: s.stopType,
 				name: s.name
 			}));
+			const cached = weatherByOption.get(routeData);
+			const fresh = cached && Date.now() - cached.fetchedAt < WEATHER_TTL_MS ? cached : null;
 			const newPoints =
-				weatherByOption.get(routeData) ??
+				fresh?.points ??
 				(await fetchRouteWeather(
 					routeData,
 					{ origin: originLabel, destination: destLabel },
 					weatherStops
 				));
+			const fetchedAt = fresh?.fetchedAt ?? Date.now();
 			if (version !== weatherRequestVersion) return;
 			if (newPoints.length === 0) {
 				weatherFailed = true;
@@ -198,7 +203,7 @@ export function useRouteSearch() {
 				});
 				return;
 			}
-			weatherByOption.set(routeData, newPoints);
+			weatherByOption.set(routeData, { points: newPoints, fetchedAt });
 			weatherPoints = newPoints;
 			routeCoords = routeData.coords;
 			mapRef?.showWeatherMarkers(weatherPoints);
@@ -209,7 +214,7 @@ export function useRouteSearch() {
 				(auth.user?.riding_preference ?? 'mixed') as RidingPreference
 			);
 			routeSaved = false;
-			weatherSavedAt = Date.now();
+			weatherSavedAt = fetchedAt;
 			persistPack(routeData);
 			tilesDownloaded = false;
 			if (settings.autoOfflineMaps) downloadOfflineTiles(false);
@@ -254,11 +259,13 @@ export function useRouteSearch() {
 
 	async function executeRoute(isRecalc = false) {
 		if (!originCoords || !destCoords || !mapRef) return;
+		const version = ++routeRequestVersion;
 		if (isRecalc) recalculating = true;
 
 		try {
 			const waypoints = stops.map((s) => s.coords);
 			const options = await mapRef.drawRouteOptions(originCoords, destCoords, waypoints);
+			if (version !== routeRequestVersion) return;
 			const routeData = options[0];
 			routeOptions = [];
 			selectedRouteIndex = 0;
@@ -272,6 +279,7 @@ export function useRouteSearch() {
 
 			const distanceKm = routeData.totalDistance / 1000;
 			if (distanceKm < 2) {
+				mapRef.hideRouteAlternatives();
 				toaster.warning({
 					title: 'Rota muito curta',
 					description: 'A rota precisa ter no mínimo 2 km para análise de clima.'
@@ -279,6 +287,7 @@ export function useRouteSearch() {
 				return;
 			}
 			if (distanceKm > 1000) {
+				mapRef.hideRouteAlternatives();
 				toaster.warning({
 					title: 'Rota muito longa',
 					description: 'A rota não pode ultrapassar 1.000 km.'
@@ -292,7 +301,7 @@ export function useRouteSearch() {
 			loadRoadPois(routeData.coords);
 			await processWeather(routeData);
 		} finally {
-			if (isRecalc) recalculating = false;
+			if (version === routeRequestVersion) recalculating = false;
 		}
 	}
 
@@ -368,12 +377,25 @@ export function useRouteSearch() {
 		destLabel = '';
 		exploreRouteId = null;
 		editingRouteId = null;
+		routeRequestVersion++;
+		recalculating = false;
 		mapRef?.clearRoute();
 	}
 
 	async function loadStoredGeometry(saved: SavedRoute): Promise<RouteData | null> {
 		if (saved.client_id || exploreRouteId !== null) return null;
-		const path = saved.path_coords ?? (await fetchSavedRoute(saved.id))?.path_coords;
+		let path = saved.path_coords;
+		if (!path) {
+			try {
+				path = (await fetchSavedRoute(saved.id)).path_coords;
+			} catch {
+				toaster.warning({
+					title: 'Caminho salvo indisponível',
+					description: 'Não foi possível carregar o traçado salvo. A rota foi recalculada.'
+				});
+				return null;
+			}
+		}
 		if (!path || path.length < 2) return null;
 		return routeDataFromPath(
 			path.map(([lon, lat]): LatLng => [lat, lon]),
@@ -392,8 +414,11 @@ export function useRouteSearch() {
 		destLabel = saved.destination_name;
 		stops = toStopEntries(saved.stops);
 		resetWeather();
+		const version = ++routeRequestVersion;
+		recalculating = false;
 
 		const storedRoute = await loadStoredGeometry(saved);
+		if (version !== routeRequestVersion) return null;
 		if (storedRoute) await mapRef.drawStoredRoute(origin, dest, storedRoute);
 		const routeData =
 			storedRoute ??
@@ -402,6 +427,7 @@ export function useRouteSearch() {
 				dest,
 				stops.map((s) => s.coords)
 			));
+		if (version !== routeRequestVersion) return null;
 		if (!routeData) {
 			toaster.error({ title: 'Rota indisponível', description: 'Não foi possível traçar a rota.' });
 			return null;
@@ -482,6 +508,7 @@ export function useRouteSearch() {
 		if (routeCoords.length < 2) return;
 		if (downloadingTiles) {
 			tileRefreshPending = true;
+			tileRefreshNotify ||= notify;
 			return;
 		}
 		downloadingTiles = true;
@@ -517,8 +544,10 @@ export function useRouteSearch() {
 		} finally {
 			downloadingTiles = false;
 			if (tileRefreshPending) {
+				const notifyRefresh = tileRefreshNotify;
 				tileRefreshPending = false;
-				void downloadOfflineTiles(false);
+				tileRefreshNotify = false;
+				void downloadOfflineTiles(notifyRefresh);
 			}
 		}
 	}

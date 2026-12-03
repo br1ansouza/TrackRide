@@ -1,9 +1,9 @@
 import type { LatLng, RouteData } from './routing';
 import { haversineM } from '#lib/utils/mapHelpers.js';
 
-export const ALTERNATIVES_MIN_DISTANCE_M = 200_000;
-
 const MAX_SHARED_FRACTION = 0.85;
+const MIN_DIVERGENT_M = 1500;
+const MAX_DURATION_RATIO = 1.35;
 const OVERLAP_CELL_DEG = 0.002;
 const OVERLAP_SAMPLE_STEP_M = 200;
 const UNPAVED_STEP_MIN_M = 1500;
@@ -74,19 +74,22 @@ export function likelyUnpavedM(steps: RouteStep[]): number {
 	return total;
 }
 
+function isDistinct(candidate: RouteData, option: RouteData): boolean {
+	const shared = sharedFraction(candidate.coords, option.coords);
+	return shared <= MAX_SHARED_FRACTION && candidate.totalDistance * (1 - shared) >= MIN_DIVERGENT_M;
+}
+
 export function pickRouteOptions(candidates: RouteCandidate[]): RouteData[] {
 	if (candidates.length === 0) return [];
 	const ordered = [...candidates].sort((a, b) => a.data.totalDuration - b.data.totalDuration);
 	const fastest = ordered[0];
-	if (fastest.data.totalDistance < ALTERNATIVES_MIN_DISTANCE_M) return [fastest.data];
-
 	const accepted: RouteData[] = [fastest.data];
 	for (const candidate of ordered.slice(1)) {
+		if (candidate.data.totalDuration > fastest.data.totalDuration * MAX_DURATION_RATIO) continue;
 		if (likelyUnpavedM(candidate.steps) > UNPAVED_TOLERANCE_M) continue;
-		const distinct = accepted.every(
-			(option) => sharedFraction(candidate.data.coords, option.coords) <= MAX_SHARED_FRACTION
-		);
-		if (distinct) accepted.push(candidate.data);
+		if (accepted.every((option) => isDistinct(candidate.data, option))) {
+			accepted.push(candidate.data);
+		}
 	}
 	return accepted;
 }

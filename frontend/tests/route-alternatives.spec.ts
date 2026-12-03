@@ -173,13 +173,22 @@ test('offers a distinct paved alternative and recalculates weather and score on 
 	expect(errors).toEqual([]);
 });
 
-test('keeps the single-route flow when the trip is shorter than the alternatives threshold', async ({
+test('keeps the single-route flow when the only alternative costs too much extra time', async ({
 	page
 }) => {
-	const shortTrip = { ...fastest, distance: 150_000 };
-	const { errors } = await openPlanner(page, [shortTrip, { ...inland, distance: 150_000 }]);
+	const { errors } = await openPlanner(page, [fastest, { ...inland, duration: 17_000 }]);
 	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Mapa', exact: true }).click();
 	await expect(page.getByRole('radiogroup')).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('offers the alternative on a short trip when the paths really differ', async ({ page }) => {
+	const { errors } = await openPlanner(page, [
+		{ ...fastest, distance: 40_000, duration: 2_400 },
+		{ ...inland, distance: 44_000, duration: 2_700 }
+	]);
+	await expect(page.getByRole('radio')).toHaveCount(2);
+	await expect(page.getByRole('radio').nth(1)).toContainText('+5 min');
 	expect(errors).toEqual([]);
 });

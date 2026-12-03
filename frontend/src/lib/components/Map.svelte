@@ -60,6 +60,7 @@
 	let navigating = false;
 	let drawnRouteCoords: LatLng[] = [];
 	let routeAlternatives: MapRouteAlternatives | null = null;
+	let drawVersion = 0;
 
 	function widthByZoom(
 		near: number,
@@ -268,6 +269,7 @@
 
 	export function clearRoute() {
 		if (!map) return;
+		drawVersion++;
 		drawnRouteCoords = [];
 		(map.getSource('route') as maplibregl.GeoJSONSource | undefined)?.setData(emptyLine());
 		(map.getSource('approach') as maplibregl.GeoJSONSource | undefined)?.setData(emptyLine());
@@ -313,9 +315,10 @@
 		await mapReady;
 		if (!map) return null;
 		clearRoute();
+		const version = drawVersion;
 		placeRouteMarkers(originCoords, destCoords);
 		const routeData = await fetchRoute(originCoords, destCoords, waypoints, { bearingDeg });
-		if (!routeData) return null;
+		if (!routeData || version !== drawVersion) return null;
 		return renderRouteLine(originCoords, destCoords, routeData, skipFit) ? routeData : null;
 	}
 
@@ -327,9 +330,10 @@
 		await mapReady;
 		if (!map) return [];
 		clearRoute();
+		const version = drawVersion;
 		placeRouteMarkers(originCoords, destCoords);
 		const options = await fetchRoutes(originCoords, destCoords, waypoints);
-		if (options.length === 0) return [];
+		if (options.length === 0 || version !== drawVersion) return [];
 		if (!renderRouteLine(originCoords, destCoords, options[0], true)) return [];
 		routeAlternatives?.render(options, 0);
 		fitRoute();

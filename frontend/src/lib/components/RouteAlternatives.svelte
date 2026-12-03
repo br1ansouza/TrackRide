@@ -3,6 +3,7 @@
 	import type { RouteData } from '#lib/services/routing.js';
 	import type { RouteScore } from '#lib/services/routeScore.js';
 	import { formatTime } from '#lib/utils/routeFormat.js';
+	import { SCORE_TONES } from '#lib/utils/scoreTones.js';
 
 	interface Props {
 		options: RouteData[];
@@ -79,7 +80,7 @@
 						<RefreshCw size={12} />
 						Sem clima · tentar de novo
 					{:else if selected && score}
-						<span class="font-semibold" style="color: var(--color-ride-{score.color}-300);">
+						<span class="font-semibold" style="color: {SCORE_TONES[score.color].value};">
 							Nota {score.value}
 						</span>
 						· {score.label}
