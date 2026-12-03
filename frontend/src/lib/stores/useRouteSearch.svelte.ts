@@ -1,7 +1,12 @@
 import type Map from '#lib/components/Map.svelte';
 import type { RouteStopEntry } from '#lib/types/routeStop.js';
 import { analyzeRoute, type RouteAlert } from '#lib/services/alerts.js';
-import { fetchRoute, type LatLng, type RouteData } from '#lib/services/routing.js';
+import {
+	fetchRoute,
+	routeDataFromPath,
+	type LatLng,
+	type RouteData
+} from '#lib/services/routing.js';
 import {
 	calculateRouteScore,
 	type RouteScore,
@@ -11,6 +16,7 @@ import { fetchRouteWeather, type WeatherPoint } from '#lib/services/weather.js';
 import {
 	createRoute,
 	updateRoute,
+	fetchSavedRoute,
 	toStopEntries,
 	type ExploreRoute,
 	type SavedRoute
@@ -21,6 +27,7 @@ import { closestRouteIndex, haversineM } from '#lib/utils/mapHelpers.js';
 import { getLastPosition } from '#lib/services/geolocation.js';
 import { fetchRoadPois } from '#lib/services/gateway.js';
 import { toaster } from '#lib/stores/toaster.js';
+import { vibrate } from '#lib/utils/haptics.js';
 import { useMobile } from '#lib/stores/mobile.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import { useSettings } from '#lib/stores/settings.svelte.js';
@@ -34,6 +41,15 @@ export interface ApproachRoute {
 const APPROACH_MIN_M = 200;
 const ROAD_POI_STEP_M = 300;
 const ROAD_POI_MAX_POINTS = 120;
+const SAVED_PATH_MAX_POINTS = 4000;
+
+function compactPath(coords: LatLng[], maxPoints: number): LatLng[] {
+	if (coords.length <= maxPoints) return coords;
+	return Array.from(
+		{ length: maxPoints },
+		(_, index) => coords[Math.round((index * (coords.length - 1)) / (maxPoints - 1))]
+	);
+}
 
 function samplePath(coords: LatLng[], stepM: number, maxPoints: number): LatLng[] {
 	if (coords.length < 2) return [];
@@ -76,6 +92,12 @@ export function useRouteSearch() {
 	let downloadingTiles = $state(false);
 	let tileProgress = $state(0);
 	let tilesDownloaded = $state(false);
+	let routeOptions = $state.raw<RouteData[]>([]);
+	let selectedRouteIndex = $state(0);
+	let weatherFailed = $state(false);
+	let weatherRequestVersion = 0;
+	let tileRefreshPending = false;
+	const weatherByOption = new WeakMap<RouteData, WeatherPoint[]>();
 
 	let canSearch = $derived(!!originCoords && !!destCoords);
 	let hasRoute = $derived(routeCoords.length >= 2);
@@ -100,6 +122,11 @@ export function useRouteSearch() {
 		approachEntry = null;
 		weatherSavedAt = null;
 		tilesDownloaded = false;
+		routeOptions = [];
+		selectedRouteIndex = 0;
+		weatherFailed = false;
+		weatherRequestVersion++;
+		weatherLoading = false;
 	}
 
 	function persistPack(routeData: RouteData) {
@@ -144,27 +171,34 @@ export function useRouteSearch() {
 	}
 
 	async function processWeather(routeData: RouteData) {
+		const version = ++weatherRequestVersion;
 		routeCoords = routeData.coords;
 		persistPack(routeData);
 		weatherLoading = true;
+		weatherFailed = false;
 		try {
 			const weatherStops = stops.map((s) => ({
 				coords: s.coords,
 				stopType: s.stopType,
 				name: s.name
 			}));
-			const newPoints = await fetchRouteWeather(
-				routeData,
-				{ origin: originLabel, destination: destLabel },
-				weatherStops
-			);
+			const newPoints =
+				weatherByOption.get(routeData) ??
+				(await fetchRouteWeather(
+					routeData,
+					{ origin: originLabel, destination: destLabel },
+					weatherStops
+				));
+			if (version !== weatherRequestVersion) return;
 			if (newPoints.length === 0) {
+				weatherFailed = true;
 				toaster.warning({
 					title: 'Clima indisponível',
 					description: 'Não foi possível obter dados de clima para esta rota.'
 				});
 				return;
 			}
+			weatherByOption.set(routeData, newPoints);
 			weatherPoints = newPoints;
 			routeCoords = routeData.coords;
 			mapRef?.showWeatherMarkers(weatherPoints);
@@ -180,13 +214,42 @@ export function useRouteSearch() {
 			tilesDownloaded = false;
 			if (settings.autoOfflineMaps) downloadOfflineTiles(false);
 		} catch {
+			if (version !== weatherRequestVersion) return;
+			weatherFailed = true;
 			toaster.error({
 				title: 'Erro ao buscar clima',
 				description: 'Falha na comunicação com o serviço de clima.'
 			});
 		} finally {
-			weatherLoading = false;
+			if (version === weatherRequestVersion) weatherLoading = false;
 		}
+	}
+
+	function lockSelectedRoute() {
+		const selected = routeOptions[selectedRouteIndex];
+		routeOptions = selected ? [selected] : [];
+		selectedRouteIndex = 0;
+		mapRef?.hideRouteAlternatives();
+	}
+
+	async function selectRouteOption(index: number) {
+		const option = routeOptions[index];
+		if (!option || !mapRef) return;
+		if (index === selectedRouteIndex) {
+			if (weatherFailed && !weatherLoading) await processWeather(option);
+			return;
+		}
+		vibrate();
+		selectedRouteIndex = index;
+		weatherPoints = [];
+		alerts = [];
+		score = null;
+		routeSaved = false;
+		weatherSavedAt = null;
+		mapRef.showRouteOption(routeOptions, index);
+		if (stops.length > 0) mapRef.showStopMarkers(stops);
+		loadRoadPois(option.coords);
+		await processWeather(option);
 	}
 
 	async function executeRoute(isRecalc = false) {
@@ -195,7 +258,10 @@ export function useRouteSearch() {
 
 		try {
 			const waypoints = stops.map((s) => s.coords);
-			const routeData = await mapRef.drawRoute(originCoords, destCoords, waypoints);
+			const options = await mapRef.drawRouteOptions(originCoords, destCoords, waypoints);
+			const routeData = options[0];
+			routeOptions = [];
+			selectedRouteIndex = 0;
 			if (!routeData) {
 				toaster.error({
 					title: 'Rota indisponível',
@@ -220,6 +286,8 @@ export function useRouteSearch() {
 				return;
 			}
 
+			routeOptions = options;
+			if (options.length > 1 && mobile.isMobile) mobile.setTab('map');
 			if (stops.length > 0) mapRef.showStopMarkers(stops);
 			loadRoadPois(routeData.coords);
 			await processWeather(routeData);
@@ -303,6 +371,16 @@ export function useRouteSearch() {
 		mapRef?.clearRoute();
 	}
 
+	async function loadStoredGeometry(saved: SavedRoute): Promise<RouteData | null> {
+		if (saved.client_id || exploreRouteId !== null) return null;
+		const path = saved.path_coords ?? (await fetchSavedRoute(saved.id))?.path_coords;
+		if (!path || path.length < 2) return null;
+		return routeDataFromPath(
+			path.map(([lon, lat]): LatLng => [lat, lon]),
+			(saved.duration_minutes ?? 0) * 60
+		);
+	}
+
 	async function loadSavedRoute(saved: SavedRoute): Promise<RouteData | null> {
 		if (!mapRef) return null;
 
@@ -315,11 +393,15 @@ export function useRouteSearch() {
 		stops = toStopEntries(saved.stops);
 		resetWeather();
 
-		const routeData = await mapRef.drawRoute(
-			origin,
-			dest,
-			stops.map((s) => s.coords)
-		);
+		const storedRoute = await loadStoredGeometry(saved);
+		if (storedRoute) await mapRef.drawStoredRoute(origin, dest, storedRoute);
+		const routeData =
+			storedRoute ??
+			(await mapRef.drawRoute(
+				origin,
+				dest,
+				stops.map((s) => s.coords)
+			));
 		if (!routeData) {
 			toaster.error({ title: 'Rota indisponível', description: 'Não foi possível traçar a rota.' });
 			return null;
@@ -397,7 +479,11 @@ export function useRouteSearch() {
 	}
 
 	async function downloadOfflineTiles(notify: boolean = true) {
-		if (routeCoords.length < 2 || downloadingTiles) return;
+		if (routeCoords.length < 2) return;
+		if (downloadingTiles) {
+			tileRefreshPending = true;
+			return;
+		}
 		downloadingTiles = true;
 		tileProgress = 0;
 		try {
@@ -405,7 +491,9 @@ export function useRouteSearch() {
 			const result = await prefetchRouteTiles($state.snapshot(routeCoords), (done, total) => {
 				tileProgress = Math.round((done / total) * 100);
 			});
-			if (result.failed > 0) {
+			if (tileRefreshPending) {
+				tilesDownloaded = false;
+			} else if (result.failed > 0) {
 				toaster.warning({
 					title: 'Mapa offline incompleto',
 					description: `${result.failed} de ${result.total} blocos falharam. Tente novamente com conexão estável.`
@@ -428,6 +516,10 @@ export function useRouteSearch() {
 			}
 		} finally {
 			downloadingTiles = false;
+			if (tileRefreshPending) {
+				tileRefreshPending = false;
+				void downloadOfflineTiles(false);
+			}
 		}
 	}
 
@@ -448,6 +540,9 @@ export function useRouteSearch() {
 				destination_name: destLabel,
 				origin_coords: [originCoords[1], originCoords[0]] as [number, number],
 				destination_coords: [destCoords[1], destCoords[0]] as [number, number],
+				path_coords: compactPath($state.snapshot(routeCoords), SAVED_PATH_MAX_POINTS).flatMap(
+					(point) => [point[1], point[0]]
+				),
 				distance_km:
 					weatherPoints.length > 0 ? weatherPoints[weatherPoints.length - 1].distanceKm : undefined,
 				duration_minutes:
@@ -577,6 +672,17 @@ export function useRouteSearch() {
 		get tilesDownloaded() {
 			return tilesDownloaded;
 		},
+		get routeOptions() {
+			return routeOptions;
+		},
+		get selectedRouteIndex() {
+			return selectedRouteIndex;
+		},
+		get weatherFailed() {
+			return weatherFailed;
+		},
+		selectRouteOption,
+		lockSelectedRoute,
 		downloadOfflineTiles,
 		restoreOfflinePack,
 		handleSearch,

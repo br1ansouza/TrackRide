@@ -182,3 +182,43 @@
 		transition: none;
 	}
 }
+
+.map-route-option-label {
+	min-height: 32px;
+	padding: 6px 12px;
+	border: 1px solid color-mix(in oklch, var(--color-ride-route-100) 55%, transparent);
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--color-surface-900) 92%, transparent);
+	color: var(--color-ride-route-100);
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	white-space: nowrap;
+	box-shadow: 0 4px 12px color-mix(in oklch, var(--color-surface-950) 55%, transparent);
+	cursor: pointer;
+	transition:
+		transform 150ms ease-out,
+		border-color 150ms ease-out;
+}
+
+.map-route-option-label::before {
+	content: '';
+	position: absolute;
+	inset: -8px;
+}
+
+.map-route-option-label:active {
+	transform: scale(0.94);
+	border-color: var(--color-ride-route-300);
+}
+
+.map-route-option-label:focus-visible {
+	outline: 2px solid var(--color-ride-route-300);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.map-route-option-label {
+		transition: none;
+	}
+}

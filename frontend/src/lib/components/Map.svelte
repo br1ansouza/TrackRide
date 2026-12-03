@@ -13,7 +13,7 @@
 		calculateBearing,
 		closestRouteIndex
 	} from '#lib/utils/mapHelpers.js';
-	import { fetchRoute, type LatLng, type RouteData } from '#lib/services/routing.js';
+	import { fetchRoute, fetchRoutes, type LatLng, type RouteData } from '#lib/services/routing.js';
 	import type { WeatherPoint } from '#lib/services/weather.js';
 	import type { RoadPoi } from '#lib/services/external/overpass.js';
 	import { classifyPoint } from '#lib/services/alerts.js';
@@ -21,9 +21,13 @@
 	import { watchPosition, clearWatch, getLastPosition } from '#lib/services/geolocation.js';
 	import { registerOfflineProtocol, prepareMapStyle } from '#lib/services/offlineTiles.js';
 	import { MapMarkerController } from '#lib/utils/mapMarkerController.js';
+	import { MapRouteAlternatives } from '#lib/utils/mapRouteAlternatives.js';
 	import { registerRoadPoiIcons, roadPoiPriority } from '#lib/utils/mapPoiIcons.js';
 
-	let { controlsVisible = true }: { controlsVisible?: boolean } = $props();
+	let {
+		controlsVisible = true,
+		onAlternativeSelect
+	}: { controlsVisible?: boolean; onAlternativeSelect?: (routeIndex: number) => void } = $props();
 
 	let mapContainer: HTMLDivElement;
 	let map = $state<maplibregl.Map | null>(null);
@@ -51,9 +55,11 @@
 	];
 
 	const FOLLOW_DURATION_MS = 1000;
+	const FIT_PADDING_WITH_ALTERNATIVES = { top: 130, bottom: 130, left: 40, right: 40 };
 
 	let navigating = false;
 	let drawnRouteCoords: LatLng[] = [];
+	let routeAlternatives: MapRouteAlternatives | null = null;
 
 	function widthByZoom(
 		near: number,
@@ -84,6 +90,19 @@
 		geometry: { type: 'LineString' as const, coordinates: [] as [number, number][] }
 	});
 
+	const emptyCollection = () => ({ type: 'FeatureCollection' as const, features: [] });
+
+	function clearRouteConditions() {
+		(map?.getSource('conditions') as maplibregl.GeoJSONSource | undefined)?.setData(
+			emptyCollection()
+		);
+		(map?.getSource('road-pois') as maplibregl.GeoJSONSource | undefined)?.setData(
+			emptyCollection()
+		);
+		weatherMarkerEls.forEach((m) => m.remove());
+		weatherMarkerEls = [];
+	}
+
 	onMount(() => {
 		maplibregl.setWorkerUrl(mapWorkerUrl);
 		registerOfflineProtocol();
@@ -105,6 +124,10 @@
 			});
 			markerController = new MapMarkerController(map);
 			markerController.setNavigating(navigating);
+			routeAlternatives = new MapRouteAlternatives(map, (routeIndex) =>
+				onAlternativeSelect?.(routeIndex)
+			);
+			routeAlternatives.setEnabled(!navigating);
 			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 			map.on('load', () => {
 				addEmptySources();
@@ -143,6 +166,8 @@
 				clearWatch();
 				markerController?.destroy();
 				markerController = null;
+				routeAlternatives?.destroy();
+				routeAlternatives = null;
 				weatherMarkerEls.forEach((marker) => marker.remove());
 				map?.remove();
 			};
@@ -156,6 +181,7 @@
 
 	function addEmptySources() {
 		if (!map) return;
+		routeAlternatives?.addLayers();
 		map.addSource('route', { type: 'geojson', data: emptyLine() });
 		map.addLayer({
 			id: 'route-casing',
@@ -244,18 +270,10 @@
 		if (!map) return;
 		drawnRouteCoords = [];
 		(map.getSource('route') as maplibregl.GeoJSONSource | undefined)?.setData(emptyLine());
-		(map.getSource('conditions') as maplibregl.GeoJSONSource | undefined)?.setData({
-			type: 'FeatureCollection',
-			features: []
-		});
 		(map.getSource('approach') as maplibregl.GeoJSONSource | undefined)?.setData(emptyLine());
-		(map.getSource('road-pois') as maplibregl.GeoJSONSource | undefined)?.setData({
-			type: 'FeatureCollection',
-			features: []
-		});
+		routeAlternatives?.clear();
+		clearRouteConditions();
 		markerController?.clearRoute();
-		weatherMarkerEls.forEach((m) => m.remove());
-		weatherMarkerEls = [];
 	}
 
 	function placeRouteMarkers(originCoords: LatLng, destCoords: LatLng) {
@@ -299,6 +317,41 @@
 		const routeData = await fetchRoute(originCoords, destCoords, waypoints, { bearingDeg });
 		if (!routeData) return null;
 		return renderRouteLine(originCoords, destCoords, routeData, skipFit) ? routeData : null;
+	}
+
+	export async function drawRouteOptions(
+		originCoords: LatLng,
+		destCoords: LatLng,
+		waypoints: LatLng[] = []
+	): Promise<RouteData[]> {
+		await mapReady;
+		if (!map) return [];
+		clearRoute();
+		placeRouteMarkers(originCoords, destCoords);
+		const options = await fetchRoutes(originCoords, destCoords, waypoints);
+		if (options.length === 0) return [];
+		if (!renderRouteLine(originCoords, destCoords, options[0], true)) return [];
+		routeAlternatives?.render(options, 0);
+		fitRoute();
+		return options;
+	}
+
+	export function showRouteOption(options: RouteData[], selectedIndex: number) {
+		const selected = options[selectedIndex];
+		const src = map?.getSource('route') as maplibregl.GeoJSONSource | undefined;
+		if (!selected || !src) return;
+		clearRouteConditions();
+		src.setData({
+			type: 'Feature',
+			properties: {},
+			geometry: { type: 'LineString', coordinates: toLineCoords(selected.coords) }
+		});
+		drawnRouteCoords = selected.coords;
+		routeAlternatives?.render(options, selectedIndex);
+	}
+
+	export function hideRouteAlternatives() {
+		routeAlternatives?.clear();
 	}
 
 	export async function drawStoredRoute(
@@ -387,7 +440,11 @@
 
 	export function fitRoute() {
 		if (!map || drawnRouteCoords.length === 0) return;
-		map.fitBounds(boundsFromCoords(drawnRouteCoords), { padding: 40, bearing: 0, pitch: 0 });
+		map.fitBounds(boundsFromCoords([...drawnRouteCoords, ...(routeAlternatives?.coords ?? [])]), {
+			padding: routeAlternatives?.visible ? FIT_PADDING_WITH_ALTERNATIVES : 40,
+			bearing: 0,
+			pitch: 0
+		});
 	}
 
 	export function zoomStreet() {
@@ -424,6 +481,7 @@
 
 	export function setNavigating(active: boolean) {
 		navigating = active;
+		routeAlternatives?.setEnabled(!active);
 		markerController?.setNavigating(active);
 	}
 

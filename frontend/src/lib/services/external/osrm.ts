@@ -6,7 +6,10 @@ export interface OsrmRouteResponse {
 	code: string;
 	routes: {
 		geometry: { coordinates: [number, number][] };
-		legs: { annotation?: { duration?: number[]; distance?: number[] } }[];
+		legs: {
+			annotation?: { duration?: number[]; distance?: number[] };
+			steps?: { distance: number; duration: number }[];
+		}[];
 		duration: number;
 		distance: number;
 	}[];
@@ -17,8 +20,11 @@ export interface OsrmTableResponse {
 	distances?: (number | null)[][];
 }
 
-export function routeUrl(coords: string, bearings?: string): string {
-	const url = `${OSRM_ROUTE_URL}/${coords}?overview=full&geometries=geojson&annotations=duration,distance`;
+export const OSRM_MAX_ALTERNATIVES = 3;
+
+export function routeUrl(coords: string, bearings?: string, alternatives = false): string {
+	const base = `${OSRM_ROUTE_URL}/${coords}?overview=full&geometries=geojson&annotations=duration,distance`;
+	const url = alternatives ? `${base}&alternatives=${OSRM_MAX_ALTERNATIVES}&steps=true` : base;
 	return bearings ? `${url}&bearings=${bearings}` : url;
 }
 

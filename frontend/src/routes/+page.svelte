@@ -8,6 +8,7 @@
 	import { syncStatus } from '#lib/stores/syncStatus.svelte.js';
 	import { idbGet } from '#lib/utils/idb.js';
 	import RouteWeather from '#lib/components/RouteWeather.svelte';
+	import RouteAlternatives from '#lib/components/RouteAlternatives.svelte';
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
 	import BottomNav from '#lib/components/BottomNav.svelte';
 	import MobileSearch from '#lib/components/MobileSearch.svelte';
@@ -237,6 +238,7 @@
 	function beginTracking() {
 		vibrateHeavy();
 		following = true;
+		route.lockSelectedRoute();
 		tracking.start({
 			plannedRoute: route.routeCoords,
 			approachRoute: route.approachRoute?.coords,
@@ -313,6 +315,14 @@
 		await saveSummary();
 	}
 
+	let showRouteAlternatives = $derived(
+		route.routeOptions.length > 1 &&
+			!tracking.active &&
+			!summary &&
+			(!mobile.isMobile ||
+				(mobile.activeTab === 'map' && !mobile.searchOpen && !historyOpen && !exploreOpen))
+	);
+
 	let showStartButton = $derived(
 		mobile.isMobile &&
 			!summary &&
@@ -366,6 +376,7 @@
 						bind:this={route.mapRef}
 						controlsVisible={!mobile.isMobile ||
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
+						onAlternativeSelect={route.selectRouteOption}
 					/>
 				{:catch}<p class="p-4 text-sm text-surface-300">
 						Não foi possível carregar este painel. Reabra o app para tentar novamente.
@@ -378,6 +389,23 @@
 						speedKmh={tracking.speedKmh}
 						onStop={stopTracking}
 					/>
+				{/if}
+
+				{#if showRouteAlternatives}
+					<div
+						class="pointer-events-none absolute inset-x-0 z-[500]"
+						style="top: {safeTop};"
+						transition:fade={transitions.quick}
+					>
+						<RouteAlternatives
+							options={route.routeOptions}
+							selectedIndex={route.selectedRouteIndex}
+							loading={route.weatherLoading}
+							weatherFailed={route.weatherFailed}
+							score={route.score}
+							onSelect={route.selectRouteOption}
+						/>
+					</div>
 				{/if}
 
 				{#if route.recalculating}
@@ -475,8 +503,10 @@
 							<button
 								type="button"
 								onclick={() => (historyOpen = false)}
-								class="text-surface-400 hover:text-surface-200"><X size={18} /></button
+								class="text-surface-400 hover:text-surface-200"
 							>
+								<X size={18} />
+							</button>
 						</div>
 						{#await import('#lib/components/RouteHistory.svelte')}<p
 								class="p-4 text-sm text-surface-300"
@@ -520,7 +550,7 @@
 			{/if}
 
 			{#if mobile.isMobile && !tracking.active}
-				{#if route.weatherLoading && !route.recalculating && mobile.activeTab === 'map'}
+				{#if route.weatherLoading && !route.recalculating && mobile.activeTab === 'map' && !showRouteAlternatives}
 					<div
 						class="pointer-events-none absolute inset-x-0 z-[600] flex justify-center"
 						style="top: {safeTop};"
@@ -603,8 +633,10 @@
 							<button
 								type="button"
 								onclick={() => (historyOpen = false)}
-								class="text-surface-400 hover:text-surface-200"><X size={18} /></button
+								class="text-surface-400 hover:text-surface-200"
 							>
+								<X size={18} />
+							</button>
 						</div>
 						{#await import('#lib/components/RouteHistory.svelte')}<p
 								class="p-4 text-sm text-surface-300"
@@ -722,18 +754,20 @@
 		style="bottom: calc(128px + env(safe-area-inset-bottom));"
 		role="status"
 	>
-		<span
-			>{syncStatus.pending} viagem(ns) salva(s) no aparelho · {syncStatus.syncing
+		<span>
+			{syncStatus.pending} viagem(ns) salva(s) no aparelho · {syncStatus.syncing
 				? 'sincronizando…'
-				: 'aguardando envio'}</span
-		>
+				: 'aguardando envio'}
+		</span>
 		{#if syncStatus.error}<p class="mt-1">{syncStatus.error}</p>{/if}
 		<button
 			class="mt-1 block w-full underline"
 			disabled={syncStatus.syncing}
 			onclick={async () => {
 				if (await connectivity.checkNow()) await syncPendingRides();
-			}}>Tentar sincronizar</button
+			}}
 		>
+			Tentar sincronizar
+		</button>
 	</div>
 {/if}
