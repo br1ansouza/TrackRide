@@ -403,6 +403,8 @@
 							loading={route.weatherLoading}
 							weatherFailed={route.weatherFailed}
 							score={route.score}
+							characters={route.optionCharacters}
+							preferenceChosen={route.preferenceChoseRoute}
 							onSelect={route.selectRouteOption}
 						/>
 					</div>
@@ -550,6 +552,7 @@
 						suggestedDeparture={route.suggestedDeparture}
 						rainWindows={route.rainWindows}
 						onDepartureChange={route.setDeparture}
+						routeTraits={route.routeTraits}
 					/>
 				{/if}
 			{/if}
@@ -604,6 +607,7 @@
 							suggestedDeparture={route.suggestedDeparture}
 							rainWindows={route.rainWindows}
 							onDepartureChange={route.setDeparture}
+							routeTraits={route.routeTraits}
 						/>
 					</div>
 				{/if}

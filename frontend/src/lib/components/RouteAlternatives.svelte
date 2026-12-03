@@ -4,6 +4,12 @@
 	import type { RouteScore } from '#lib/services/routeScore.js';
 	import { formatTime } from '#lib/utils/routeFormat.js';
 	import { SCORE_TONES } from '#lib/utils/scoreTones.js';
+	import RouteTraits from '#lib/components/RouteTraits.svelte';
+	import {
+		alternativeName,
+		notableTraits,
+		type RouteCharacter
+	} from '#lib/services/routeCharacter.js';
 
 	interface Props {
 		options: RouteData[];
@@ -11,13 +17,32 @@
 		loading: boolean;
 		weatherFailed: boolean;
 		score: RouteScore | null;
+		characters: RouteCharacter[];
+		preferenceChosen: boolean;
 		onSelect: (index: number) => void;
 	}
 
-	let { options, selectedIndex, loading, weatherFailed, score, onSelect }: Props = $props();
+	let {
+		options,
+		selectedIndex,
+		loading,
+		weatherFailed,
+		score,
+		characters,
+		preferenceChosen,
+		onSelect
+	}: Props = $props();
 
 	const fastest = $derived(options[0]);
 	let compared = $state(false);
+	let group = $state<HTMLDivElement>();
+
+	$effect(() => {
+		void selectedIndex;
+		group
+			?.querySelector('[aria-checked="true"]')
+			?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+	});
 
 	function km(meters: number): number {
 		return Math.round(meters / 1000);
@@ -41,6 +66,9 @@
 
 	function optionName(index: number): string {
 		if (index === 0) return 'Mais rápida';
+		const distinctName =
+			characters[index] && characters[0] ? alternativeName(characters[index], characters[0]) : null;
+		if (distinctName) return distinctName;
 		return options.length > 2 ? `Alternativa ${index}` : 'Alternativa';
 	}
 
@@ -51,6 +79,7 @@
 
 <div class="flex flex-col gap-2">
 	<div
+		bind:this={group}
 		class="flex gap-2 overflow-x-auto px-4 pb-1"
 		role="radiogroup"
 		aria-label="Escolha seu caminho"
@@ -62,7 +91,7 @@
 				role="radio"
 				aria-checked={selected}
 				onclick={() => onSelect(index)}
-				class="route-option pointer-events-auto flex min-w-[9.75rem] shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left shadow-lg backdrop-blur-sm"
+				class="route-option pointer-events-auto flex min-w-[9.75rem] max-w-[13.5rem] shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left shadow-lg backdrop-blur-sm"
 				class:route-option-selected={selected}
 			>
 				<span class="flex items-center gap-1.5 text-xs font-semibold text-white">
@@ -90,10 +119,18 @@
 						{difference(option)}
 					{/if}
 				</span>
+				{#if characters[index]}
+					{@const traits = notableTraits(characters[index], option.totalDistance)}
+					<RouteTraits curvyKm={traits.curvyKm} coastalKm={traits.coastalKm} compact />
+				{/if}
 			</button>
 		{/each}
 	</div>
-	{#if !compared}
+	{#if preferenceChosen}
+		<p class="route-option-hint mx-4 self-start rounded-full px-3 py-1 text-xs text-surface-200">
+			Modo Tranquilo: escolhemos o caminho mais prazeroso
+		</p>
+	{:else if !compared}
 		<p class="route-option-hint mx-4 self-start rounded-full px-3 py-1 text-xs text-surface-200">
 			Toque no traçado claro ou no cartão para comparar
 		</p>

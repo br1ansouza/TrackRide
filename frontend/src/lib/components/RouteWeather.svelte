@@ -20,6 +20,7 @@
 	import RouteScoreBadge from '#lib/components/RouteScoreBadge.svelte';
 	import RouteStops from '#lib/components/RouteStops.svelte';
 	import DeparturePlanner from '#lib/components/DeparturePlanner.svelte';
+	import RouteTraits from '#lib/components/RouteTraits.svelte';
 	import type { DepartureOption, RainWindow } from '#lib/services/departurePlanner.js';
 	import type { RouteStopEntry } from '#lib/types/routeStop.js';
 	import { classifyPoint, type RouteAlert } from '#lib/services/alerts.js';
@@ -57,6 +58,7 @@
 		suggestedDeparture?: DepartureOption | null;
 		rainWindows?: RainWindow[];
 		onDepartureChange?: (departAt: number | null) => void;
+		routeTraits?: { curvyKm: number | null; coastalKm: number | null } | null;
 	}
 
 	let {
@@ -84,7 +86,8 @@
 		departureOptions = [],
 		suggestedDeparture = null,
 		rainWindows = [],
-		onDepartureChange
+		onDepartureChange,
+		routeTraits = null
 	}: Props = $props();
 
 	let collapsed = $state<Set<number>>(new Set());
@@ -229,6 +232,12 @@
 	{:else}
 		{#if score}
 			<RouteScoreBadge {score} {alerts} />
+		{/if}
+
+		{#if routeTraits}
+			<div class="px-1 pb-1">
+				<RouteTraits curvyKm={routeTraits.curvyKm} coastalKm={routeTraits.coastalKm} />
+			</div>
 		{/if}
 
 		{#if score && onDepartureChange && departureOptions.length > 0}

@@ -27,6 +27,13 @@ import {
 	type ExploreRoute,
 	type SavedRoute
 } from '#lib/services/routes.js';
+import {
+	describeRoute,
+	describeRoutes,
+	notableTraits,
+	preferredRouteIndex,
+	type RouteCharacter
+} from '#lib/services/routeCharacter.js';
 import { findFuelStops } from '#lib/services/fuelStops.js';
 import { savePack, loadPack, WEATHER_TTL_MS } from '#lib/services/offlinePack.js';
 import { closestRouteIndex, haversineM } from '#lib/utils/mapHelpers.js';
@@ -109,6 +116,10 @@ export function useRouteSearch() {
 		RouteData,
 		{ forecasts: RouteForecast[]; fetchedAt: number }
 	>();
+	let optionCharacters = $state.raw<RouteCharacter[]>([]);
+	let routeCharacter = $state.raw<RouteCharacter | null>(null);
+	let routeDistanceM = $state(0);
+	let preferenceChoseRoute = $state(false);
 	let routeForecasts = $state.raw<RouteForecast[]>([]);
 	let departureAt = $state<number | null>(null);
 	let planningNow = $state(Date.now());
@@ -126,6 +137,7 @@ export function useRouteSearch() {
 		score && departureAt === null ? bestDeparture(departureOptions, score.value) : null
 	);
 	let rainWindows = $derived(findRainWindows(routeForecasts, departureAt ?? planningNow));
+	let routeTraits = $derived(routeCharacter ? notableTraits(routeCharacter, routeDistanceM) : null);
 	let weatherStale = $derived(
 		weatherSavedAt !== null && Date.now() - weatherSavedAt > WEATHER_TTL_MS
 	);
@@ -149,6 +161,9 @@ export function useRouteSearch() {
 		tilesDownloaded = false;
 		routeForecasts = [];
 		departureAt = null;
+		optionCharacters = [];
+		routeCharacter = null;
+		preferenceChoseRoute = false;
 		routeOptions = [];
 		selectedRouteIndex = 0;
 		weatherFailed = false;
@@ -200,6 +215,13 @@ export function useRouteSearch() {
 	async function processWeather(routeData: RouteData) {
 		const version = ++weatherRequestVersion;
 		routeCoords = routeData.coords;
+		routeDistanceM = routeData.totalDistance;
+		routeCharacter = null;
+		describeRoute(routeData.coords)
+			.then((character) => {
+				if (version === weatherRequestVersion) routeCharacter = character;
+			})
+			.catch((error) => console.error('Falha ao descrever a rota:', error));
 		persistPack(routeData);
 		weatherLoading = true;
 		weatherFailed = false;
@@ -272,7 +294,9 @@ export function useRouteSearch() {
 
 	function lockSelectedRoute() {
 		const selected = routeOptions[selectedRouteIndex];
+		const character = optionCharacters[selectedRouteIndex];
 		routeOptions = selected ? [selected] : [];
+		optionCharacters = character ? [character] : [];
 		selectedRouteIndex = 0;
 		mapRef?.hideRouteAlternatives();
 	}
@@ -285,6 +309,7 @@ export function useRouteSearch() {
 			return;
 		}
 		vibrate();
+		preferenceChoseRoute = false;
 		selectedRouteIndex = index;
 		routeForecasts = [];
 		weatherPoints = [];
@@ -336,11 +361,22 @@ export function useRouteSearch() {
 				return;
 			}
 
+			const characters = await describeRoutes(options).catch((error): RouteCharacter[] => {
+				console.error('Falha ao descrever as rotas:', error);
+				return [];
+			});
+			if (version !== routeRequestVersion) return;
+			const preferred = isRecalc ? 0 : preferredRouteIndex(characters, ridingPreference());
+			const chosenRoute = options[preferred];
+			optionCharacters = characters;
 			routeOptions = options;
+			selectedRouteIndex = preferred;
+			preferenceChoseRoute = preferred !== 0;
+			if (preferred !== 0) mapRef.showRouteOption(options, preferred);
 			if (options.length > 1 && mobile.isMobile) mobile.setTab('map');
 			if (stops.length > 0) mapRef.showStopMarkers(stops);
-			loadRoadPois(routeData.coords);
-			await processWeather(routeData);
+			loadRoadPois(chosenRoute.coords);
+			await processWeather(chosenRoute);
 		} finally {
 			if (version === routeRequestVersion) recalculating = false;
 		}
@@ -751,6 +787,15 @@ export function useRouteSearch() {
 		},
 		get weatherFailed() {
 			return weatherFailed;
+		},
+		get optionCharacters() {
+			return optionCharacters;
+		},
+		get routeTraits() {
+			return routeTraits;
+		},
+		get preferenceChoseRoute() {
+			return preferenceChoseRoute;
 		},
 		get departureAt() {
 			return departureAt;
