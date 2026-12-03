@@ -3,7 +3,7 @@
 	import { fly } from 'svelte/transition';
 	import { Tween, prefersReducedMotion } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import { CirclePause, CloudSun, Flag, Route, Ticket, Timer } from 'lucide-svelte';
+	import { CirclePause, CloudSun, Flag, Route, Timer } from 'lucide-svelte';
 	import RideReplay from '#lib/components/RideReplay.svelte';
 	import SpeedGauge from '#lib/components/SpeedGauge.svelte';
 	import type { CreateRouteParams } from '#lib/services/routes.js';
@@ -127,22 +127,6 @@
 		{/if}
 
 		{#if insights}
-			<section in:fly={reveal(3)}>
-				<h3><Ticket size={14} /> Pedágios</h3>
-				{#if insights.tolls.status === 'loading'}
-					<p class="muted" role="status">Contando praças no trajeto…</p>
-				{:else if insights.tolls.status === 'unavailable'}
-					<p class="muted">Não foi possível consultar os pedágios agora.</p>
-				{:else if insights.tolls.plazas.length === 0}
-					<p class="muted">Nenhuma praça de pedágio no trajeto.</p>
-				{:else}
-					<p>
-						{insights.tolls.plazas.length}
-						{insights.tolls.plazas.length === 1 ? 'praça' : 'praças'} no trajeto
-					</p>
-				{/if}
-			</section>
-
 			{#if insights.weather}
 				<section in:fly={reveal(4)}>
 					<h3><CloudSun size={14} /> Clima previsto</h3>

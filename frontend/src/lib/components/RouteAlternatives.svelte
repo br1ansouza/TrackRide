@@ -18,6 +18,7 @@
 		weatherFailed: boolean;
 		score: RouteScore | null;
 		characters: RouteCharacter[];
+		scores: (RouteScore | null)[];
 		preferenceChosen: boolean;
 		onSelect: (index: number) => void;
 	}
@@ -29,6 +30,7 @@
 		weatherFailed,
 		score,
 		characters,
+		scores,
 		preferenceChosen,
 		onSelect
 	}: Props = $props();
@@ -108,10 +110,14 @@
 							Nota {score.value}
 						</span>
 						· {score.label}
-					{:else if index === 0}
-						Menor tempo
 					{:else}
-						{difference(option)}
+						{#if scores[index]}
+							<span class="font-semibold" style="color: {SCORE_TONES[scores[index].color].value};">
+								Nota {scores[index].value}
+							</span>
+							·
+						{/if}
+						{index === 0 ? 'Menor tempo' : difference(option)}
 					{/if}
 				</span>
 				{#if characters[index]}

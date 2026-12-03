@@ -12,9 +12,10 @@
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
 	import WeatherAheadBanner from '#lib/components/WeatherAheadBanner.svelte';
 	import { useWeatherWatch } from '#lib/stores/useWeatherWatch.svelte.js';
-	import { findTollPlazas } from '#lib/services/tolls.js';
 	import { classifyRain } from '#lib/services/alerts.js';
 	import type { RideInsights } from '#lib/types/rideSummary.js';
+	import { toRideInsights, toRideStatsPayload } from '#lib/services/rideSummary.js';
+	import { fetchSavedRoute, type SavedRoute } from '#lib/services/routes.js';
 	import BottomNav from '#lib/components/BottomNav.svelte';
 	import MobileSearch from '#lib/components/MobileSearch.svelte';
 	import DesktopHeader from '#lib/components/DesktopHeader.svelte';
@@ -298,7 +299,6 @@
 		const temperatures = forecast.map((point) => point.temp);
 		return {
 			stats,
-			tolls: { status: connectivity.online ? 'loading' : 'unavailable', plazas: [] },
 			planned: destination
 				? { distanceKm: destination.distanceKm, minutes: destination.estimatedMinutes }
 				: null,
@@ -313,13 +313,34 @@
 		};
 	}
 
-	async function countTolls(ride: CreateRouteParams, path: LatLng[]) {
-		if (!connectivity.online) return;
-		const plazas = await findTollPlazas(path);
-		if (summary?.client_id !== ride.client_id || !insights) return;
-		insights = {
-			...insights,
-			tolls: plazas ? { status: 'ready', plazas } : { status: 'unavailable', plazas: [] }
+	let pastRide = $state<{ ride: CreateRouteParams; insights: RideInsights } | null>(null);
+
+	async function openPastRide(saved: SavedRoute) {
+		if (!saved.ride_stats) return;
+		let path = saved.path_coords;
+		if (!path) {
+			try {
+				path = (await fetchSavedRoute(saved.id)).path_coords;
+			} catch {
+				toaster.warning({
+					title: 'Traçado indisponível',
+					description: 'O resumo abre sem o desenho do percurso.'
+				});
+			}
+		}
+		pastRide = {
+			ride: {
+				name: saved.name,
+				origin_name: saved.origin_name,
+				destination_name: saved.destination_name,
+				origin_coords: saved.origin_coords,
+				destination_coords: saved.destination_coords,
+				path_coords: (path ?? []).flat(),
+				distance_km: saved.distance_km ?? 0,
+				duration_minutes: saved.duration_minutes ?? 0,
+				completed: saved.completed
+			},
+			insights: toRideInsights(saved.ride_stats)
 		};
 	}
 
@@ -344,6 +365,7 @@
 			haversineM(result.lastPosition, route.destCoords) <= ARRIVAL_RADIUS_M
 		);
 
+		const rideInsights = buildInsights(result.stats, result.distanceKm);
 		const rideParams: CreateRouteParams = {
 			client_id: crypto.randomUUID(),
 			name: `${route.originLabel} → ${route.destLabel}`,
@@ -358,13 +380,13 @@
 			distance_km: result.distanceKm,
 			duration_minutes: result.durationMinutes,
 			score: route.score?.value,
-			completed
+			completed,
+			ride_stats: toRideStatsPayload(rideInsights)
 		};
 
 		summary = rideParams;
 		summaryExploreId = route.exploreRouteId;
-		insights = buildInsights(result.stats, result.distanceKm);
-		void countTolls(rideParams, result.path);
+		insights = rideInsights;
 		await saveSummary();
 	}
 
@@ -460,6 +482,7 @@
 							weatherFailed={route.weatherFailed}
 							score={route.score}
 							characters={route.optionCharacters}
+							scores={route.optionScores}
 							preferenceChosen={route.preferenceChoseRoute}
 							onSelect={route.selectRouteOption}
 						/>
@@ -577,6 +600,7 @@
 									historyOpen = false;
 									route.handleSelectSavedRoute(r);
 								}}
+								onViewSummary={openPastRide}
 							/>
 						{:catch}<p class="p-4 text-sm text-surface-300">
 								Não foi possível carregar este painel. Reabra o app para tentar novamente.
@@ -719,6 +743,7 @@
 									historyOpen = false;
 									route.handleSelectSavedRoute(r);
 								}}
+								onViewSummary={openPastRide}
 							/>
 						{:catch}<p class="p-4 text-sm text-surface-300">
 								Não foi possível carregar este painel. Reabra o app para tentar novamente.
@@ -816,6 +841,16 @@
 		{insights}
 		onClose={() => (summary = null)}
 		onRetry={saveSummary}
+	/>
+{/if}
+
+{#if pastRide && !summary}
+	<RideSummary
+		ride={pastRide.ride}
+		status="synced"
+		insights={pastRide.insights}
+		onClose={() => (pastRide = null)}
+		onRetry={() => (pastRide = null)}
 	/>
 {/if}
 

@@ -17,9 +17,6 @@ import {
 	queryOverpass,
 	roadPoiQuery,
 	shapeRoadPois,
-	tollBoothQuery,
-	shapeTollBooths,
-	type TollPlaza,
 	type FuelStation,
 	type RoadPoi
 } from './external/overpass';
@@ -193,34 +190,6 @@ export async function fetchRoadPois(path: LatLng[]): Promise<RoadPoi[]> {
 	const pois = shapeRoadPois(data.elements);
 	roadPoiCache.set(around, pois);
 	return pois;
-}
-
-const TOLL_BOUNDS_PADDING_M = 500;
-const TOLL_MAX_PATH_POINTS = 120;
-const TOLL_TIMEOUT_MS = 25_000;
-
-export async function fetchTollBooths(path: LatLng[]): Promise<TollPlaza[] | null> {
-	if (path.length < 2) return [];
-	const sampleCount = Math.min(path.length, TOLL_MAX_PATH_POINTS);
-	const sampled: LatLng[] = [];
-	for (let index = 0; index < sampleCount; index++) {
-		sampled.push(path[Math.round((index * (path.length - 1)) / (sampleCount - 1))]);
-	}
-	if (isStandaloneBuild) {
-		const data = await queryOverpass(
-			tollBoothQuery(fuelPathBounds(sampled, TOLL_BOUNDS_PADDING_M))
-		);
-		return data ? shapeTollBooths(data.elements) : null;
-	}
-	const flat = sampled.map(([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`);
-	try {
-		const response = await fetch(`/api/road-pois?kind=tolls&path=${flat.join(';')}`, {
-			signal: AbortSignal.timeout(TOLL_TIMEOUT_MS)
-		});
-		return response.ok ? response.json() : null;
-	} catch {
-		return null;
-	}
 }
 
 function buildFuelBounds({ path, point, radius }: FuelSearchParams): string | null {

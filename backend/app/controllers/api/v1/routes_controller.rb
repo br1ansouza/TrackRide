@@ -153,7 +153,10 @@ module Api
         )
 
         permitted.delete(:client_id) unless action_name == "create"
-        build_geo_params(permitted)
+        geo_params = build_geo_params(permitted)
+        ride_stats = RideStatsSanitizer.call(params[:ride_stats])
+        geo_params[:ride_stats] = ride_stats if ride_stats && action_name == "create"
+        geo_params
       end
 
       def build_geo_params(permitted)
@@ -206,6 +209,7 @@ module Api
           score: route.score,
           public: route.public,
           completed: route.completed,
+          ride_stats: route.ride_stats,
           stops: route.route_stops.map { |s| stop_response(s) },
           created_at: route.created_at,
           updated_at: route.updated_at

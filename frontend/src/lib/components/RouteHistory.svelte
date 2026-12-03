@@ -1,6 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Route, Clock, Trash2, ChevronRight, Globe, Lock, ArrowDown } from 'lucide-svelte';
+	import {
+		Route,
+		Clock,
+		Trash2,
+		ChevronRight,
+		Globe,
+		Lock,
+		ArrowDown,
+		ChartNoAxesColumn
+	} from 'lucide-svelte';
 	import {
 		fetchSavedRoutes,
 		deleteRoute,
@@ -16,9 +25,10 @@
 		showViewAll?: boolean;
 		onViewAll?: () => void;
 		onSelect?: (route: SavedRoute) => void;
+		onViewSummary?: (route: SavedRoute) => void;
 	}
 
-	let { limit = 0, showViewAll = false, onViewAll, onSelect }: Props = $props();
+	let { limit = 0, showViewAll = false, onViewAll, onSelect, onViewSummary }: Props = $props();
 
 	let routes = $state<SavedRoute[]>([]);
 	let total = $state(0);
@@ -184,6 +194,20 @@
 						{route.score}
 					</span>
 				{/if}
+				{#if onViewSummary && route.ride_stats}
+					<button
+						type="button"
+						onclick={(e) => {
+							e.stopPropagation();
+							onViewSummary(route);
+						}}
+						class="text-surface-300 hover:text-white"
+						title="Ver resumo da viagem"
+						aria-label="Ver resumo da viagem"
+					>
+						<ChartNoAxesColumn size={16} />
+					</button>
+				{/if}
 				<button
 					type="button"
 					onclick={(e) => {
@@ -218,8 +242,9 @@
 				disabled={loading}
 				onclick={() => loadRoutes(true)}
 				class="rounded-lg py-3 text-sm text-white"
-				>{loading ? 'Carregando…' : 'Carregar mais viagens'}</button
 			>
+				{loading ? 'Carregando…' : 'Carregar mais viagens'}
+			</button>
 		{/if}
 		{#if showViewAll && total > (limit || 0)}
 			<button

@@ -61,6 +61,25 @@ class RecordRideTest < ActionDispatch::IntegrationTest
     assert_equal 2, response.parsed_body.dig("route", "path_coords").length
   end
 
+  test "ride summary keeps known numbers and drops everything else" do
+    stats = {
+      started_at: 1_796_000_000_000, ended_at: 1_796_005_400_000, moving_minutes: 75, stopped_minutes: 15,
+      average_moving_kmh: 94, max_speed_kmh: 108, injected: "<script>",
+      stops: [ { started_at: 1_796_001_000_000, duration_minutes: 12, distance_km: 41.6, lat: -27.9, lon: -48.6, note: "x" } ],
+      planned: { distance_km: 548, minutes: 412 }, weather: { min_temp: 13, max_temp: 22, rainy_stretches: "many" }
+    }
+    post "/api/v1/routes", params: @attributes.merge(ride_stats: stats), headers: @headers, as: :json
+    assert_response :created
+    saved = response.parsed_body.dig("route", "ride_stats")
+    assert_equal 94, saved["average_moving_kmh"]
+    assert_equal 12, saved.dig("stops", 0, "duration_minutes")
+    assert_equal({ "min_temp" => 13, "max_temp" => 22 }, saved["weather"])
+    refute saved.key?("injected")
+    refute saved["stops"].first.key?("note")
+    get "/api/v1/routes", params: { summary: "1", limit: 20 }, headers: @headers
+    assert_equal 108, response.parsed_body["routes"].first.dig("ride_stats", "max_speed_kmh")
+  end
+
   test "PATCH cannot change a trip's retry identity" do
     post "/api/v1/routes", params: @attributes, headers: @headers, as: :json
     id = response.parsed_body.dig("route", "id")

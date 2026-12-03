@@ -71,30 +71,6 @@ export interface RoadPoi {
 
 const MAX_ROAD_POIS = 400;
 
-export interface TollPlaza {
-	name: string;
-	lat: number;
-	lon: number;
-}
-
-export function tollBoothQuery(bounds: string): string {
-	return `[out:json][timeout:20];node["barrier"="toll_booth"](${bounds});out body 600;`;
-}
-
-export function shapeTollBooths(elements: OverpassElement[]): TollPlaza[] {
-	return elements.flatMap((element) =>
-		element.lat === undefined || element.lon === undefined
-			? []
-			: [
-					{
-						name: element.tags?.name ?? element.tags?.operator ?? '',
-						lat: element.lat,
-						lon: element.lon
-					}
-				]
-	);
-}
-
 export function roadPoiQuery(around: string): string {
 	return (
 		`[out:json][timeout:25];(` +

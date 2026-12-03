@@ -1,11 +1,4 @@
-import {
-	roadPoiQuery,
-	shapeRoadPois,
-	tollBoothQuery,
-	shapeTollBooths,
-	fuelPathBounds,
-	queryOverpass
-} from '#lib/services/external/overpass.js';
+import { roadPoiQuery, shapeRoadPois, queryOverpass } from '#lib/services/external/overpass.js';
 import { TtlCache } from '#lib/utils/ttlCache.js';
 import type { RequestHandler } from './$types';
 
@@ -13,14 +6,6 @@ const DEFAULT_RADIUS_M = 25;
 const MIN_RADIUS_M = 10;
 const MAX_RADIUS_M = 100;
 const MAX_PATH_POINTS = 120;
-
-const TOLL_BOUNDS_PADDING_M = 500;
-
-function toPairs(flat: number[]): [number, number][] {
-	const pairs: [number, number][] = [];
-	for (let index = 0; index < flat.length; index += 2) pairs.push([flat[index], flat[index + 1]]);
-	return pairs;
-}
 
 const cache = new TtlCache<string>(7 * 24 * 60 * 60 * 1000, 100);
 
@@ -58,25 +43,18 @@ export const GET: RequestHandler = async ({ url }) => {
 		});
 	}
 
-	const tolls = url.searchParams.get('kind') === 'tolls';
-	const around = tolls
-		? fuelPathBounds(toPairs(path), TOLL_BOUNDS_PADDING_M)
-		: `around:${parseRadius(url)},${path.join(',')}`;
-	const cacheKey = `${tolls ? 'tolls' : 'pois'}:${around}`;
-	const cached = cache.get(cacheKey);
+	const around = `around:${parseRadius(url)},${path.join(',')}`;
+	const cached = cache.get(around);
 	if (cached) return new Response(cached, { headers: { 'Content-Type': 'application/json' } });
 
-	const data = await queryOverpass(tolls ? tollBoothQuery(around) : roadPoiQuery(around));
+	const data = await queryOverpass(roadPoiQuery(around));
 	if (!data) {
 		return new Response(JSON.stringify([]), {
-			status: tolls ? 502 : 200,
 			headers: { 'Content-Type': 'application/json', 'X-TrackRide-Degraded': 'overpass' }
 		});
 	}
 
-	const body = JSON.stringify(
-		tolls ? shapeTollBooths(data.elements) : shapeRoadPois(data.elements)
-	);
-	cache.set(cacheKey, body);
+	const body = JSON.stringify(shapeRoadPois(data.elements));
+	cache.set(around, body);
 	return new Response(body, { headers: { 'Content-Type': 'application/json' } });
 };

@@ -120,6 +120,7 @@ export function useRouteSearch() {
 	let routeCharacter = $state.raw<RouteCharacter | null>(null);
 	let routeDistanceM = $state(0);
 	let preferenceChoseRoute = $state(false);
+	let forecastsReady = $state(0);
 	let routeForecasts = $state.raw<RouteForecast[]>([]);
 	let departureAt = $state<number | null>(null);
 	let planningNow = $state(Date.now());
@@ -137,6 +138,17 @@ export function useRouteSearch() {
 		score && departureAt === null ? bestDeparture(departureOptions, score.value) : null
 	);
 	let rainWindows = $derived(findRainWindows(routeForecasts, departureAt ?? planningNow));
+	let optionScores = $derived.by(() => {
+		void forecastsReady;
+		const departAt = departureAt ?? planningNow;
+		const preference = (auth.user?.riding_preference ?? 'mixed') as RidingPreference;
+		return routeOptions.map((option) => {
+			const cached = weatherByOption.get(option);
+			return cached
+				? calculateRouteScore(weatherForDeparture(cached.forecasts, departAt), preference)
+				: null;
+		});
+	});
 	let routeTraits = $derived(routeCharacter ? notableTraits(routeCharacter, routeDistanceM) : null);
 	let weatherStale = $derived(
 		weatherSavedAt !== null && Date.now() - weatherSavedAt > WEATHER_TTL_MS
@@ -251,6 +263,8 @@ export function useRouteSearch() {
 				return;
 			}
 			weatherByOption.set(routeData, { forecasts, fetchedAt });
+			forecastsReady++;
+			void preloadOtherOptions(routeData);
 			routeForecasts = forecasts;
 			planningNow = Date.now();
 			if (departureAt !== null && departureAt < planningNow) departureAt = null;
@@ -269,6 +283,24 @@ export function useRouteSearch() {
 			});
 		} finally {
 			if (version === weatherRequestVersion) weatherLoading = false;
+		}
+	}
+
+	async function preloadOtherOptions(selected: RouteData) {
+		const requestVersion = routeRequestVersion;
+		for (const option of routeOptions) {
+			if (option === selected || weatherByOption.has(option)) continue;
+			const forecasts = await fetchRouteForecasts(option, {
+				origin: originLabel,
+				destination: destLabel
+			}).catch((error): RouteForecast[] => {
+				console.error('Falha ao pré-carregar o clima da alternativa:', error);
+				return [];
+			});
+			if (requestVersion !== routeRequestVersion) return;
+			if (forecasts.length === 0) continue;
+			weatherByOption.set(option, { forecasts, fetchedAt: Date.now() });
+			forecastsReady++;
 		}
 	}
 
@@ -787,6 +819,9 @@ export function useRouteSearch() {
 		},
 		get weatherFailed() {
 			return weatherFailed;
+		},
+		get optionScores() {
+			return optionScores;
 		},
 		get optionCharacters() {
 			return optionCharacters;
