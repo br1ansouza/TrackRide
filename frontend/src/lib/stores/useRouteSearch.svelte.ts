@@ -12,7 +12,13 @@ import {
 	type RouteScore,
 	type RidingPreference
 } from '#lib/services/routeScore.js';
-import { fetchRouteWeather, type WeatherPoint } from '#lib/services/weather.js';
+import {
+	fetchRouteForecasts,
+	weatherForDeparture,
+	type RouteForecast,
+	type WeatherPoint
+} from '#lib/services/weather.js';
+import { bestDeparture, findRainWindows, planDepartures } from '#lib/services/departurePlanner.js';
 import {
 	createRoute,
 	updateRoute,
@@ -83,7 +89,7 @@ export function useRouteSearch() {
 	let saving = $state(false);
 	let routeSaved = $state(false);
 	let stops = $state<RouteStopEntry[]>([]);
-	let routeCoords = $state<LatLng[]>([]);
+	let routeCoords = $state.raw<LatLng[]>([]);
 	let approachRoute = $state<ApproachRoute | null>(null);
 	let exploreRouteId = $state<number | null>(null);
 	let editingRouteId = $state<number | null>(null);
@@ -99,10 +105,27 @@ export function useRouteSearch() {
 	let routeRequestVersion = 0;
 	let tileRefreshPending = false;
 	let tileRefreshNotify = false;
-	const weatherByOption = new WeakMap<RouteData, { points: WeatherPoint[]; fetchedAt: number }>();
+	const weatherByOption = new WeakMap<
+		RouteData,
+		{ forecasts: RouteForecast[]; fetchedAt: number }
+	>();
+	let routeForecasts = $state.raw<RouteForecast[]>([]);
+	let departureAt = $state<number | null>(null);
+	let planningNow = $state(Date.now());
 
 	let canSearch = $derived(!!originCoords && !!destCoords);
 	let hasRoute = $derived(routeCoords.length >= 2);
+	let departureOptions = $derived(
+		planDepartures(
+			routeForecasts,
+			(auth.user?.riding_preference ?? 'mixed') as RidingPreference,
+			planningNow
+		)
+	);
+	let suggestedDeparture = $derived(
+		score && departureAt === null ? bestDeparture(departureOptions, score.value) : null
+	);
+	let rainWindows = $derived(findRainWindows(routeForecasts, departureAt ?? planningNow));
 	let weatherStale = $derived(
 		weatherSavedAt !== null && Date.now() - weatherSavedAt > WEATHER_TTL_MS
 	);
@@ -124,6 +147,8 @@ export function useRouteSearch() {
 		approachEntry = null;
 		weatherSavedAt = null;
 		tilesDownloaded = false;
+		routeForecasts = [];
+		departureAt = null;
 		routeOptions = [];
 		selectedRouteIndex = 0;
 		weatherFailed = false;
@@ -186,16 +211,16 @@ export function useRouteSearch() {
 			}));
 			const cached = weatherByOption.get(routeData);
 			const fresh = cached && Date.now() - cached.fetchedAt < WEATHER_TTL_MS ? cached : null;
-			const newPoints =
-				fresh?.points ??
-				(await fetchRouteWeather(
+			const forecasts =
+				fresh?.forecasts ??
+				(await fetchRouteForecasts(
 					routeData,
 					{ origin: originLabel, destination: destLabel },
 					weatherStops
 				));
 			const fetchedAt = fresh?.fetchedAt ?? Date.now();
 			if (version !== weatherRequestVersion) return;
-			if (newPoints.length === 0) {
+			if (forecasts.length === 0) {
 				weatherFailed = true;
 				toaster.warning({
 					title: 'Clima indisponível',
@@ -203,16 +228,11 @@ export function useRouteSearch() {
 				});
 				return;
 			}
-			weatherByOption.set(routeData, { points: newPoints, fetchedAt });
-			weatherPoints = newPoints;
-			routeCoords = routeData.coords;
-			mapRef?.showWeatherMarkers(weatherPoints);
-			mapRef?.showRouteConditions(routeData.coords, weatherPoints);
-			alerts = analyzeRoute(weatherPoints);
-			score = calculateRouteScore(
-				weatherPoints,
-				(auth.user?.riding_preference ?? 'mixed') as RidingPreference
-			);
+			weatherByOption.set(routeData, { forecasts, fetchedAt });
+			routeForecasts = forecasts;
+			planningNow = Date.now();
+			if (departureAt !== null && departureAt < planningNow) departureAt = null;
+			applyDepartureWeather();
 			routeSaved = false;
 			weatherSavedAt = fetchedAt;
 			persistPack(routeData);
@@ -228,6 +248,26 @@ export function useRouteSearch() {
 		} finally {
 			if (version === weatherRequestVersion) weatherLoading = false;
 		}
+	}
+
+	function applyDepartureWeather() {
+		weatherPoints = weatherForDeparture(routeForecasts, departureAt ?? planningNow);
+		mapRef?.showWeatherMarkers(weatherPoints);
+		mapRef?.showRouteConditions(routeCoords, weatherPoints);
+		alerts = analyzeRoute(weatherPoints);
+		score = calculateRouteScore(weatherPoints, ridingPreference());
+	}
+
+	function ridingPreference(): RidingPreference {
+		return (auth.user?.riding_preference ?? 'mixed') as RidingPreference;
+	}
+
+	function setDeparture(departAt: number | null) {
+		if (routeForecasts.length === 0) return;
+		vibrate();
+		planningNow = Date.now();
+		departureAt = departAt !== null && departAt > planningNow ? departAt : null;
+		applyDepartureWeather();
 	}
 
 	function lockSelectedRoute() {
@@ -246,6 +286,7 @@ export function useRouteSearch() {
 		}
 		vibrate();
 		selectedRouteIndex = index;
+		routeForecasts = [];
 		weatherPoints = [];
 		alerts = [];
 		score = null;
@@ -515,7 +556,7 @@ export function useRouteSearch() {
 		tileProgress = 0;
 		try {
 			const { prefetchRouteTiles } = await import('#lib/services/offlineTiles.js');
-			const result = await prefetchRouteTiles($state.snapshot(routeCoords), (done, total) => {
+			const result = await prefetchRouteTiles(routeCoords, (done, total) => {
 				tileProgress = Math.round((done / total) * 100);
 			});
 			if (tileRefreshPending) {
@@ -569,9 +610,10 @@ export function useRouteSearch() {
 				destination_name: destLabel,
 				origin_coords: [originCoords[1], originCoords[0]] as [number, number],
 				destination_coords: [destCoords[1], destCoords[0]] as [number, number],
-				path_coords: compactPath($state.snapshot(routeCoords), SAVED_PATH_MAX_POINTS).flatMap(
-					(point) => [point[1], point[0]]
-				),
+				path_coords: compactPath(routeCoords, SAVED_PATH_MAX_POINTS).flatMap((point) => [
+					point[1],
+					point[0]
+				]),
 				distance_km:
 					weatherPoints.length > 0 ? weatherPoints[weatherPoints.length - 1].distanceKm : undefined,
 				duration_minutes:
@@ -710,6 +752,19 @@ export function useRouteSearch() {
 		get weatherFailed() {
 			return weatherFailed;
 		},
+		get departureAt() {
+			return departureAt;
+		},
+		get departureOptions() {
+			return departureOptions;
+		},
+		get suggestedDeparture() {
+			return suggestedDeparture;
+		},
+		get rainWindows() {
+			return rainWindows;
+		},
+		setDeparture,
 		selectRouteOption,
 		lockSelectedRoute,
 		downloadOfflineTiles,

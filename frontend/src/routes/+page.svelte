@@ -545,6 +545,11 @@
 						downloadingTiles={route.downloadingTiles}
 						tileProgress={route.tileProgress}
 						tilesDownloaded={route.tilesDownloaded}
+						departureAt={route.departureAt}
+						departureOptions={route.departureOptions}
+						suggestedDeparture={route.suggestedDeparture}
+						rainWindows={route.rainWindows}
+						onDepartureChange={route.setDeparture}
 					/>
 				{/if}
 			{/if}
@@ -594,6 +599,11 @@
 							downloadingTiles={route.downloadingTiles}
 							tileProgress={route.tileProgress}
 							tilesDownloaded={route.tilesDownloaded}
+							departureAt={route.departureAt}
+							departureOptions={route.departureOptions}
+							suggestedDeparture={route.suggestedDeparture}
+							rainWindows={route.rainWindows}
+							onDepartureChange={route.setDeparture}
 						/>
 					</div>
 				{/if}
