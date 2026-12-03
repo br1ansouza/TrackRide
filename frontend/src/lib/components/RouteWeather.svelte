@@ -190,7 +190,11 @@
 		{/if}
 	</div>
 	{#if onClear && points.length > 0}
-		<button type="button" onclick={onClear} class="text-xs text-surface-500 hover:text-surface-300">
+		<button
+			type="button"
+			onclick={onClear}
+			class="self-center px-3 py-2 text-xs font-medium text-surface-300 underline decoration-surface-500 underline-offset-4 hover:text-white"
+		>
 			Limpar rota
 		</button>
 	{/if}
@@ -213,9 +217,9 @@
 				in:fade={transitions.quick}
 			>
 				<CloudOff size={14} style="color: var(--color-ride-alert-300);" />
-				<span class="text-xs" style="color: var(--color-ride-alert-300);"
-					>Clima desatualizado — snapshot com mais de 3h.</span
-				>
+				<span class="text-xs" style="color: var(--color-ride-alert-300);">
+					Clima desatualizado — snapshot com mais de 3h.
+				</span>
 			</div>
 		{/if}
 
@@ -233,12 +237,14 @@
 				<div class="flex flex-1 flex-col gap-0.5">
 					<span class="text-sm font-medium text-white">Caminho até a rota</span>
 					<div class="flex gap-3 text-xs text-surface-400">
-						<span class="flex items-center gap-1"
-							><Route size={11} /> {approachRoute.distanceKm} km</span
-						>
-						<span class="flex items-center gap-1"
-							><Clock size={11} /> {formatTime(approachRoute.durationMinutes)}</span
-						>
+						<span class="flex items-center gap-1">
+							<Route size={11} />
+							{approachRoute.distanceKm} km
+						</span>
+						<span class="flex items-center gap-1">
+							<Clock size={11} />
+							{formatTime(approachRoute.durationMinutes)}
+						</span>
 					</div>
 				</div>
 			</div>
@@ -298,12 +304,14 @@
 								<span class="text-sm font-medium text-white">{point.locationName}</span>
 								{#if point.distanceKm > 0}
 									<div class="flex gap-3 text-xs text-surface-400">
-										<span class="flex items-center gap-1"
-											><Route size={11} /> {point.distanceKm} km</span
-										>
-										<span class="flex items-center gap-1"
-											><Clock size={11} /> {formatTime(point.estimatedMinutes)}</span
-										>
+										<span class="flex items-center gap-1">
+											<Route size={11} />
+											{point.distanceKm} km
+										</span>
+										<span class="flex items-center gap-1">
+											<Clock size={11} />
+											{formatTime(point.estimatedMinutes)}
+										</span>
 									</div>
 								{/if}
 							</div>
@@ -347,12 +355,14 @@
 							</div>
 							{#if point.distanceKm > 0}
 								<div class="flex gap-3 pl-1 text-xs text-surface-300">
-									<span class="flex items-center gap-1"
-										><Route size={12} /> {point.distanceKm} km</span
-									>
-									<span class="flex items-center gap-1"
-										><Clock size={12} /> {formatTime(point.estimatedMinutes)}</span
-									>
+									<span class="flex items-center gap-1">
+										<Route size={12} />
+										{point.distanceKm} km
+									</span>
+									<span class="flex items-center gap-1">
+										<Clock size={12} />
+										{formatTime(point.estimatedMinutes)}
+									</span>
 								</div>
 							{/if}
 							<div class="flex items-center justify-center gap-3">
@@ -367,13 +377,18 @@
 								</div>
 							</div>
 							<div class="flex justify-center gap-4 text-xs text-surface-400">
-								<span class="flex items-center gap-1"
-									><Thermometer size={12} /> {point.feelsLike}°C</span
-								>
-								<span class="flex items-center gap-1"><Droplets size={12} /> {point.humidity}%</span
-								>
-								<span class="flex items-center gap-1"><Wind size={12} /> {point.windSpeed} m/s</span
-								>
+								<span class="flex items-center gap-1">
+									<Thermometer size={12} />
+									{point.feelsLike}°C
+								</span>
+								<span class="flex items-center gap-1">
+									<Droplets size={12} />
+									{point.humidity}%
+								</span>
+								<span class="flex items-center gap-1">
+									<Wind size={12} />
+									{point.windSpeed} m/s
+								</span>
 							</div>
 						</div>
 					{/if}
@@ -404,9 +419,9 @@
 					{/if}
 				</div>
 				<div class="flex flex-col">
-					<span class="text-sm font-semibold text-white"
-						>{saving ? 'Salvando rota…' : editing ? 'Atualizar rota' : 'Salvar no histórico'}</span
-					>
+					<span class="text-sm font-semibold text-white">
+						{saving ? 'Salvando rota…' : editing ? 'Atualizar rota' : 'Salvar no histórico'}
+					</span>
 					<span class="text-xs text-surface-400">Acesse depois no seu perfil</span>
 				</div>
 			</button>
@@ -437,18 +452,18 @@
 					{/if}
 				</div>
 				<div class="flex flex-col">
-					<span class="text-sm font-semibold text-white"
-						>{downloadingTiles
+					<span class="text-sm font-semibold text-white">
+						{downloadingTiles
 							? `Baixando mapa… ${tileProgress}%`
 							: tilesDownloaded
 								? 'Mapa offline salvo'
-								: 'Baixar mapa offline'}</span
-					>
-					<span class="text-xs text-surface-400"
-						>{tilesDownloaded
+								: 'Baixar mapa offline'}
+					</span>
+					<span class="text-xs text-surface-400">
+						{tilesDownloaded
 							? 'Disponível pra usar sem sinal'
-							: 'Mapa ao longo da rota pra usar sem sinal'}</span
-					>
+							: 'Mapa ao longo da rota pra usar sem sinal'}
+					</span>
 				</div>
 			</button>
 		{/if}

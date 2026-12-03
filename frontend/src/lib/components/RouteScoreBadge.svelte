@@ -3,6 +3,7 @@
 	import type { RouteAlert } from '#lib/services/alerts.js';
 	import type { RouteScore } from '#lib/services/routeScore.js';
 	import { ALERT_ICONS, alertColor } from '#lib/utils/alertIcons.js';
+	import { SCORE_TONES } from '#lib/utils/scoreTones.js';
 
 	interface Props {
 		score: RouteScore;
@@ -20,6 +21,7 @@
 		danger: 'var(--color-error-500)'
 	};
 	let strokeColor = $derived(COLOR_MAP[score.color]);
+	let tone = $derived(SCORE_TONES[score.color]);
 </script>
 
 <div class="flex items-center gap-3 py-1">
@@ -51,13 +53,13 @@
 		</svg>
 		<span
 			class="absolute inset-0 flex items-center justify-center pt-1 text-lg font-bold"
-			style="color: var(--color-ride-{score.color}-300);"
+			style="color: {tone.value};"
 		>
 			{score.value}
 		</span>
 	</div>
 	<div class="flex flex-col gap-1">
-		<span class="text-sm font-medium" style="color: var(--color-ride-{score.color}-100);">
+		<span class="text-base font-semibold leading-tight" style="color: {tone.label};">
 			{score.label}
 		</span>
 		{#if alerts.length > 0}
@@ -70,7 +72,7 @@
 						closeDelay={0}
 					>
 						<Tooltip.Trigger>
-							<Icon size={14} color={alertColor(alert.severity)} />
+							<Icon size={16} color={alertColor(alert.severity)} />
 						</Tooltip.Trigger>
 						<Tooltip.Positioner class="z-[1100]" style="z-index: 1100;">
 							<Tooltip.Content
