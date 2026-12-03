@@ -14,8 +14,10 @@ export const GET: RequestHandler = async ({ url }) => {
 	const rawBearings = url.searchParams.get('bearings');
 	const bearings = rawBearings && /^[\d,;]+$/.test(rawBearings) ? rawBearings : undefined;
 
+	const alternatives = url.searchParams.get('alternatives') === '1';
+
 	const response = await fetchWithRetry(
-		routeUrl(waypoints, bearings),
+		routeUrl(waypoints, bearings, alternatives),
 		{ headers: { 'User-Agent': EXTERNAL_USER_AGENT } },
 		{ delayMs: 500, label: 'OSRM' }
 	);

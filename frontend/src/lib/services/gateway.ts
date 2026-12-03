@@ -65,10 +65,11 @@ export async function fetchForecast(lat: number, lon: number): Promise<ForecastP
 
 export async function fetchOsrmRoute(
 	coords: string,
-	bearings?: string
+	bearings?: string,
+	alternatives = false
 ): Promise<OsrmRouteResponse | null> {
 	if (!isStandaloneBuild) {
-		const query = bearings ? `&bearings=${bearings}` : '';
+		const query = `${bearings ? `&bearings=${bearings}` : ''}${alternatives ? '&alternatives=1' : ''}`;
 		try {
 			const response = await fetch(`/api/route?coords=${coords}${query}`);
 			return response.ok ? response.json() : null;
@@ -77,7 +78,7 @@ export async function fetchOsrmRoute(
 		}
 	}
 	const response = await fetchWithRetry(
-		routeUrl(coords, bearings),
+		routeUrl(coords, bearings, alternatives),
 		{},
 		{ delayMs: 500, label: 'OSRM' }
 	);

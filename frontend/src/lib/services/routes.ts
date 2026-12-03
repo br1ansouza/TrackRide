@@ -52,6 +52,10 @@ export async function fetchSavedRoutes(limit = 20, offset = 0): Promise<RoutesRe
 	}
 }
 
+export async function fetchSavedRoute(id: number): Promise<SavedRoute> {
+	return (await request<{ route: SavedRoute }>(`/routes/${id}`)).route;
+}
+
 export function toStopEntries(stops: SavedRouteStop[]): RouteStopEntry[] {
 	return stops.map((stop) => ({
 		name: stop.name,
