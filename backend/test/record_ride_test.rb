@@ -80,6 +80,18 @@ class RecordRideTest < ActionDispatch::IntegrationTest
     assert_equal 108, response.parsed_body["routes"].first.dig("ride_stats", "max_speed_kmh")
   end
 
+  test "ride summary of a public trip stays private to its owner" do
+    post "/api/v1/routes", params: @attributes.merge(ride_stats: { moving_minutes: 75, stops: [ { lat: -27.9, lon: -48.6 } ] }),
+      headers: @headers, as: :json
+    Route.find(response.parsed_body.dig("route", "id")).update!(public: true)
+    other = User.create!(name: "Other", email: "other-#{SecureRandom.hex(6)}@example.test", password: "test-password")
+    get "/api/v1/routes/explore", params: { lat: -27.5, lon: -48.5, radius: 50 },
+      headers: { "Authorization" => "Bearer #{JwtService.encode(other.id)}" }
+    assert_response :success
+    assert_equal 1, response.parsed_body["routes"].length
+    assert_nil response.parsed_body["routes"].first["ride_stats"]
+  end
+
   test "PATCH cannot change a trip's retry identity" do
     post "/api/v1/routes", params: @attributes, headers: @headers, as: :json
     id = response.parsed_body.dig("route", "id")

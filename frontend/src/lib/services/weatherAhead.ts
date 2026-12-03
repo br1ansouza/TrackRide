@@ -44,7 +44,10 @@ async function findShelter(
 	hazardIndex: number
 ): Promise<WeatherAhead['shelter']> {
 	const stretch = route.slice(fromIndex, hazardIndex + 1);
-	const { stations } = await fetchFuelStations({ path: stretch, radius: SHELTER_LATERAL_M });
+	const { stations } = await fetchFuelStations({
+		path: stretch,
+		radius: SHELTER_LATERAL_M
+	}).catch(() => ({ stations: [] }));
 	let best: WeatherAhead['shelter'] = null;
 	for (const station of stations) {
 		const position: LatLng = [station.lat, station.lon];
@@ -69,14 +72,19 @@ export async function findWeatherAhead(
 	if (route.length < 2) return null;
 	const riderIndex = closestRouteIndex(route, position);
 	const etaSpeedMs = Math.max(speedMs, MIN_ETA_SPEED_MS);
-	for (const point of pointsAhead(route, riderIndex)) {
+	const ahead = pointsAhead(route, riderIndex);
+	let unanswered = 0;
+	for (const point of ahead) {
 		const etaMinutes = point.distanceM / etaSpeedMs / 60;
 		const forecast = await fetchForecastAt({
 			coords: point.coords,
 			distanceKm: point.distanceM / 1000,
 			estimatedMinutes: etaMinutes
 		});
-		if (!forecast) continue;
+		if (!forecast) {
+			unanswered++;
+			continue;
+		}
 		const slot = slotAt(forecast, now + etaMinutes * 60_000);
 		const rain = classifyRain(slot.rain);
 		const hazard: Pick<WeatherAhead, 'kind' | 'severity'> | null = rain
@@ -92,6 +100,9 @@ export async function findWeatherAhead(
 			place: forecast.locationName,
 			shelter: await findShelter(route, riderIndex, point.index)
 		};
+	}
+	if (ahead.length > 0 && unanswered === ahead.length) {
+		throw new Error('Previsão à frente indisponível');
 	}
 	return null;
 }

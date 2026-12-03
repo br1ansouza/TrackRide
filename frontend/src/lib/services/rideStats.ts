@@ -4,6 +4,7 @@ import { haversineM } from '#lib/utils/mapHelpers.js';
 const MOVING_MIN_MS = 0.7;
 const TRUST_REPORTED_SPEED_MS = 10_000;
 const MIN_STOP_MS = 2 * 60_000;
+const MAX_ACCOUNTED_GAP_MS = 2 * 60_000;
 const MAX_PLAUSIBLE_SPEED_MS = 70;
 
 export interface RideStop {
@@ -50,7 +51,7 @@ export class RideStatsRecorder {
 				: 0;
 		const speedMs = elapsedMs <= TRUST_REPORTED_SPEED_MS ? reportedSpeedMs : displacementSpeedMs;
 		if (speedMs >= MOVING_MIN_MS) {
-			this.movingMs += elapsedMs;
+			if (elapsedMs <= MAX_ACCOUNTED_GAP_MS) this.movingMs += elapsedMs;
 			this.closeStop(this.lastAt);
 			if (speedMs <= MAX_PLAUSIBLE_SPEED_MS) this.maxSpeedMs = Math.max(this.maxSpeedMs, speedMs);
 		} else {

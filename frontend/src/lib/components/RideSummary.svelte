@@ -33,12 +33,36 @@
 	const minutes = new Tween(0, { duration: countDuration, easing: cubicOut });
 	let heading: HTMLHeadingElement;
 
+	let screen: HTMLDivElement;
+
 	onMount(() => {
+		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		vibrateArrival();
 		heading.focus();
 		distance.target = ride.distance_km ?? 0;
 		minutes.target = ride.duration_minutes ?? 0;
+		return () => opener?.focus();
 	});
+
+	function keepFocusInside(event: KeyboardEvent) {
+		if (event.key === 'Escape' && canClose) return onClose();
+		if (event.key !== 'Tab') return;
+		const focusable = [
+			...screen.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex]')
+		];
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		if (!screen.contains(document.activeElement)) {
+			event.preventDefault();
+			first?.focus();
+		} else if (event.shiftKey && document.activeElement === first) {
+			event.preventDefault();
+			last?.focus();
+		} else if (!event.shiftKey && document.activeElement === last) {
+			event.preventDefault();
+			first?.focus();
+		}
+	}
 
 	function reveal(order: number) {
 		return {
@@ -48,13 +72,10 @@
 	}
 </script>
 
-<svelte:window
-	onkeydown={(event) => {
-		if (event.key === 'Escape' && canClose) onClose();
-	}}
-/>
+<svelte:window onkeydown={keepFocusInside} />
 
 <div
+	bind:this={screen}
 	class="summary"
 	role="dialog"
 	aria-modal="true"
@@ -240,7 +261,7 @@
 		font-size: 34px;
 		line-height: 1.1;
 		font-variant-numeric: tabular-nums;
-		color: white;
+		color: var(--color-surface-50);
 	}
 	section {
 		margin-top: 10px;
@@ -260,7 +281,7 @@
 		margin-top: 2px;
 		font-size: 20px;
 		font-weight: 700;
-		color: white;
+		color: var(--color-surface-50);
 	}
 	section p,
 	ul {
@@ -291,7 +312,7 @@
 		min-height: 48px;
 		border-radius: 14px;
 		background: var(--color-ride-route-500);
-		color: white;
+		color: var(--color-surface-50);
 		font-weight: 600;
 	}
 	button:disabled {

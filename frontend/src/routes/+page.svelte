@@ -307,7 +307,11 @@
 					? {
 							minTemp: Math.min(...temperatures),
 							maxTemp: Math.max(...temperatures),
-							rainyStretches: forecast.filter((point) => classifyRain(point.rain) !== null).length
+							rainyStretches: forecast.filter(
+								(point, index) =>
+									classifyRain(point.rain) !== null &&
+									(index === 0 || classifyRain(forecast[index - 1].rain) === null)
+							).length
 						}
 					: null
 		};

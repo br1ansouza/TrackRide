@@ -209,7 +209,7 @@ module Api
           score: route.score,
           public: route.public,
           completed: route.completed,
-          ride_stats: route.ride_stats,
+          ride_stats: route.user_id == current_user.id ? route.ride_stats : nil,
           stops: route.route_stops.map { |s| stop_response(s) },
           created_at: route.created_at,
           updated_at: route.updated_at

@@ -144,7 +144,7 @@ export function useRouteSearch() {
 		const preference = (auth.user?.riding_preference ?? 'mixed') as RidingPreference;
 		return routeOptions.map((option) => {
 			const cached = weatherByOption.get(option);
-			return cached
+			return cached && planningNow - cached.fetchedAt < WEATHER_TTL_MS
 				? calculateRouteScore(weatherForDeparture(cached.forecasts, departAt), preference)
 				: null;
 		});
@@ -305,6 +305,8 @@ export function useRouteSearch() {
 	}
 
 	function applyDepartureWeather() {
+		planningNow = Date.now();
+		if (departureAt !== null && departureAt < planningNow) departureAt = null;
 		weatherPoints = weatherForDeparture(routeForecasts, departureAt ?? planningNow);
 		mapRef?.showWeatherMarkers(weatherPoints);
 		mapRef?.showRouteConditions(routeCoords, weatherPoints);

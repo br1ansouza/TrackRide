@@ -63,11 +63,16 @@ export function curvyMeters(coords: LatLng[]): number {
 }
 
 function loadCoastline(): Promise<[LonLat, LonLat][]> {
-	coastlineSegments ??= import('#lib/assets/coastline-south-america.json').then((module) =>
-		(module.default as LonLat[][]).flatMap((line) =>
-			line.slice(1).map((point, index): [LonLat, LonLat] => [line[index], point])
+	coastlineSegments ??= import('#lib/assets/coastline-south-america.json')
+		.then((module) =>
+			(module.default as LonLat[][]).flatMap((line) =>
+				line.slice(1).map((point, index): [LonLat, LonLat] => [line[index], point])
+			)
 		)
-	);
+		.catch((error) => {
+			coastlineSegments = null;
+			throw error;
+		});
 	return coastlineSegments;
 }
 
@@ -75,10 +80,10 @@ function nearCoast(point: LatLng, segments: [LonLat, LonLat][]): boolean {
 	const [lat, lon] = point;
 	const lonScale = Math.cos((lat * Math.PI) / 180);
 	for (const [start, end] of segments) {
-		if (Math.abs(start[1] - lat) > COAST_SEARCH_DEG && Math.abs(end[1] - lat) > COAST_SEARCH_DEG)
-			continue;
-		if (Math.abs(start[0] - lon) > COAST_SEARCH_DEG && Math.abs(end[0] - lon) > COAST_SEARCH_DEG)
-			continue;
+		if (Math.min(start[1], end[1]) - lat > COAST_SEARCH_DEG) continue;
+		if (lat - Math.max(start[1], end[1]) > COAST_SEARCH_DEG) continue;
+		if (Math.min(start[0], end[0]) - lon > COAST_SEARCH_DEG) continue;
+		if (lon - Math.max(start[0], end[0]) > COAST_SEARCH_DEG) continue;
 		const startX = (start[0] - lon) * lonScale;
 		const startY = start[1] - lat;
 		const deltaX = (end[0] - lon) * lonScale - startX;
