@@ -39,7 +39,7 @@ function weatherPenalty(point: WeatherPoint): number {
 }
 
 function nightPenalty(point: WeatherPoint): number {
-	return classifyNight(point.estimatedMinutes) !== null ? 15 : 0;
+	return classifyNight(point) !== null ? 15 : 0;
 }
 
 function scoreLabel(value: number): { label: string; color: RouteScore['color'] } {

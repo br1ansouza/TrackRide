@@ -1,5 +1,6 @@
 import { request, isTemporaryError, ApiError } from './api';
 import type { RouteStopEntry, StopType } from '#lib/types/routeStop.js';
+import type { RideStatsPayload } from './rideSummary';
 import { idbGet, idbPut } from '#lib/utils/idb.js';
 
 export interface SavedRouteStop {
@@ -24,6 +25,7 @@ export interface SavedRoute {
 	score: number | null;
 	public: boolean;
 	completed: boolean;
+	ride_stats?: RideStatsPayload | null;
 	stops: SavedRouteStop[];
 	created_at: string;
 	updated_at: string;
@@ -85,6 +87,7 @@ export interface CreateRouteParams {
 	score?: number;
 	public?: boolean;
 	completed?: boolean;
+	ride_stats?: RideStatsPayload;
 	route_stops_attributes?: RouteStopParams[];
 }
 

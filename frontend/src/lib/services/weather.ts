@@ -12,6 +12,7 @@ export interface WeatherPoint {
 	locationName: string;
 	distanceKm: number;
 	estimatedMinutes: number;
+	arrivalAt?: number;
 	visibility: number;
 	rain: number;
 	stopType?: string;
@@ -42,15 +43,16 @@ export function sampleRoutePoints(
 			const dlat = coords[i][0] - s.coords[0];
 			const dlon = coords[i][1] - s.coords[1];
 			const d = dlat * dlat + dlon * dlon;
-			if (d < bestDist) { bestDist = d; bestIdx = i; }
+			if (d < bestDist) {
+				bestDist = d;
+				bestIdx = i;
+			}
 		}
 		return { segIdx: bestIdx, stopType: s.stopType, name: s.name };
 	});
 	const anchorSet = new Map(stopAnchors.map((a) => [a.segIdx, a]));
 
-	const points: SamplePoint[] = [
-		{ coords: coords[0], distanceKm: 0, estimatedMinutes: 0 }
-	];
+	const points: SamplePoint[] = [{ coords: coords[0], distanceKm: 0, estimatedMinutes: 0 }];
 
 	let accDistSinceLastPoint = 0;
 	let totalDist = 0;
@@ -91,7 +93,11 @@ export function sampleRoutePoints(
 
 	if (lastPoint.coords[0] !== last[0] || lastPoint.coords[1] !== last[1]) {
 		if (accDistSinceLastPoint < spacingKm * 500 && points.length > 1) {
-			points[points.length - 1] = { coords: last, distanceKm: totalDistKm, estimatedMinutes: totalTimeMin };
+			points[points.length - 1] = {
+				coords: last,
+				distanceKm: totalDistKm,
+				estimatedMinutes: totalTimeMin
+			};
 		} else {
 			points.push({ coords: last, distanceKm: totalDistKm, estimatedMinutes: totalTimeMin });
 		}
@@ -100,62 +106,102 @@ export function sampleRoutePoints(
 	return points;
 }
 
-async function fetchWeatherAt(
-	point: SamplePoint
-): Promise<WeatherPoint | null> {
-	const arrivalTime = Math.floor(Date.now() / 1000) + point.estimatedMinutes * 60;
+interface OwmForecastEntry {
+	dt: number;
+	main: { temp: number; feels_like: number; humidity: number };
+	wind: { speed: number };
+	weather: { description: string; icon: string }[];
+	visibility?: number;
+	rain?: { '3h'?: number };
+	snow?: { '3h'?: number };
+}
 
-	const data = await fetchForecast(point.coords[0], point.coords[1]);
-	if (!data) return null;
+export interface ForecastSlot {
+	at: number;
+	temp: number;
+	feelsLike: number;
+	humidity: number;
+	windSpeed: number;
+	description: string;
+	icon: string;
+	visibility: number;
+	rain: number;
+}
 
-	const forecasts = data.list as {
-		dt: number;
-		main: { temp: number; feels_like: number; humidity: number };
-		wind: { speed: number };
-		weather: { description: string; icon: string }[];
-		visibility?: number;
-		rain?: { '3h'?: number };
-		snow?: { '3h'?: number };
-	}[];
-	if (!forecasts?.length) return null;
+export interface RouteForecast {
+	sample: SamplePoint;
+	locationName: string;
+	slots: ForecastSlot[];
+}
 
-	const closest = forecasts.reduce((prev, curr) =>
-		Math.abs(curr.dt - arrivalTime) < Math.abs(prev.dt - arrivalTime) ? curr : prev
-	);
-
-	const w = closest.weather?.[0];
-	if (!w) return null;
-
+function toSlot(entry: OwmForecastEntry): ForecastSlot | null {
+	const condition = entry.weather?.[0];
+	if (!condition) return null;
 	return {
-		coords: point.coords,
-		temp: Math.round(closest.main.temp),
-		feelsLike: Math.round(closest.main.feels_like),
-		humidity: closest.main.humidity,
-		windSpeed: closest.wind.speed,
-		description: w.description,
-		icon: w.icon.replace('n', 'd'),
-		locationName: point.stopName ?? data.city?.name ?? '',
-		distanceKm: Math.round(point.distanceKm),
-		estimatedMinutes: Math.round(point.estimatedMinutes),
-		visibility: closest.visibility ?? 10000,
-		rain: (closest.rain?.['3h'] ?? 0) + (closest.snow?.['3h'] ?? 0),
-		stopType: point.stopType
+		at: entry.dt * 1000,
+		temp: Math.round(entry.main.temp),
+		feelsLike: Math.round(entry.main.feels_like),
+		humidity: entry.main.humidity,
+		windSpeed: entry.wind.speed,
+		description: condition.description,
+		icon: condition.icon.replace('n', 'd'),
+		visibility: entry.visibility ?? 10000,
+		rain: (entry.rain?.['3h'] ?? 0) + (entry.snow?.['3h'] ?? 0)
 	};
 }
 
-export async function fetchRouteWeather(
+export async function fetchForecastAt(sample: SamplePoint): Promise<RouteForecast | null> {
+	const data = await fetchForecast(sample.coords[0], sample.coords[1]);
+	const entries = (data?.list ?? []) as OwmForecastEntry[];
+	const slots = entries.map(toSlot).filter((slot): slot is ForecastSlot => slot !== null);
+	if (slots.length === 0) return null;
+	return { sample, locationName: sample.stopName ?? data?.city?.name ?? '', slots };
+}
+
+export async function fetchRouteForecasts(
 	routeData: RouteData,
 	labels?: { origin: string; destination: string },
 	stops: { coords: LatLng; stopType: string; name: string }[] = []
-): Promise<WeatherPoint[]> {
-	const points = sampleRoutePoints(routeData, MIN_SPACING_KM, stops);
-	const results = await Promise.all(points.map(fetchWeatherAt));
-	const filtered = results.filter((r): r is WeatherPoint => r !== null);
-
-	if (labels && filtered.length > 0) {
-		filtered[0].locationName = labels.origin;
-		filtered[filtered.length - 1].locationName = labels.destination;
+): Promise<RouteForecast[]> {
+	const samples = sampleRoutePoints(routeData, MIN_SPACING_KM, stops);
+	const results = await Promise.all(samples.map(fetchForecastAt));
+	const forecasts = results.filter((result): result is RouteForecast => result !== null);
+	if (labels && forecasts.length > 0) {
+		forecasts[0].locationName = labels.origin;
+		forecasts[forecasts.length - 1].locationName = labels.destination;
 	}
+	return forecasts;
+}
 
-	return filtered;
+export function slotAt(forecast: RouteForecast, at: number): ForecastSlot {
+	return forecast.slots.reduce((closest, slot) =>
+		Math.abs(slot.at - at) < Math.abs(closest.at - at) ? slot : closest
+	);
+}
+
+export function weatherForDeparture(
+	forecasts: RouteForecast[],
+	departAt: number,
+	delayMinutes: (forecastIndex: number) => number = () => 0
+): WeatherPoint[] {
+	return forecasts.map((forecast, index) => {
+		const arrivalAt = departAt + (forecast.sample.estimatedMinutes + delayMinutes(index)) * 60_000;
+		const slot = slotAt(forecast, arrivalAt);
+		return {
+			coords: forecast.sample.coords,
+			temp: slot.temp,
+			feelsLike: slot.feelsLike,
+			humidity: slot.humidity,
+			windSpeed: slot.windSpeed,
+			description: slot.description,
+			icon: slot.icon,
+			locationName: forecast.locationName,
+			distanceKm: Math.round(forecast.sample.distanceKm),
+			estimatedMinutes: Math.round(forecast.sample.estimatedMinutes),
+			arrivalAt,
+			visibility: slot.visibility,
+			rain: slot.rain,
+			stopType: forecast.sample.stopType
+		};
+	});
 }

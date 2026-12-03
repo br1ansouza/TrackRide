@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_10_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "fuzzystrmatch"
   enable_extension "pg_catalog.plpgsql"
@@ -63,6 +63,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_180000) do
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
     t.uuid "client_id"
+    t.jsonb "ride_stats"
     t.index ["origin_coords"], name: "index_routes_on_origin_coords", using: :gist
     t.index ["public"], name: "index_routes_on_public"
     t.index ["user_id", "client_id"], name: "index_routes_on_user_id_and_client_id", unique: true
