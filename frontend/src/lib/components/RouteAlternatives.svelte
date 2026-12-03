@@ -77,7 +77,7 @@
 <div class="flex flex-col gap-2">
 	<div
 		bind:this={group}
-		class="flex gap-2 overflow-x-auto px-4 pb-1"
+		class="flex items-start gap-2 overflow-x-auto px-4 pb-1"
 		role="radiogroup"
 		aria-label="Escolha seu caminho"
 	>
