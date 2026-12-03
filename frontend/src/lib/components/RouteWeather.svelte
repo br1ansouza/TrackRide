@@ -19,13 +19,16 @@
 	import { Tooltip } from '@skeletonlabs/skeleton-svelte';
 	import RouteScoreBadge from '#lib/components/RouteScoreBadge.svelte';
 	import RouteStops from '#lib/components/RouteStops.svelte';
+	import DeparturePlanner from '#lib/components/DeparturePlanner.svelte';
+	import RouteTraits from '#lib/components/RouteTraits.svelte';
+	import type { DepartureOption, RainWindow } from '#lib/services/departurePlanner.js';
 	import type { RouteStopEntry } from '#lib/types/routeStop.js';
 	import { classifyPoint, type RouteAlert } from '#lib/services/alerts.js';
 	import type { RouteScore } from '#lib/services/routeScore.js';
 	import type { WeatherPoint } from '#lib/services/weather.js';
 	import type { ApproachRoute } from '#lib/stores/useRouteSearch.svelte.js';
 	import { ALERT_ICONS, alertColor } from '#lib/utils/alertIcons.js';
-	import { formatTime, formatArrival } from '#lib/utils/routeFormat.js';
+	import { formatTime, formatArrival, formatClock } from '#lib/utils/routeFormat.js';
 	import { stopColor } from '#lib/utils/stopColors.js';
 	import { stopIcon } from '#lib/utils/stopIcons.js';
 
@@ -50,6 +53,12 @@
 		downloadingTiles?: boolean;
 		tileProgress?: number;
 		tilesDownloaded?: boolean;
+		departureAt?: number | null;
+		departureOptions?: DepartureOption[];
+		suggestedDeparture?: DepartureOption | null;
+		rainWindows?: RainWindow[];
+		onDepartureChange?: (departAt: number | null) => void;
+		routeTraits?: { curvyKm: number | null; coastalKm: number | null } | null;
 	}
 
 	let {
@@ -72,7 +81,13 @@
 		onDownloadTiles,
 		downloadingTiles = false,
 		tileProgress = 0,
-		tilesDownloaded = false
+		tilesDownloaded = false,
+		departureAt = null,
+		departureOptions = [],
+		suggestedDeparture = null,
+		rainWindows = [],
+		onDepartureChange,
+		routeTraits = null
 	}: Props = $props();
 
 	let collapsed = $state<Set<number>>(new Set());
@@ -138,6 +153,15 @@
 			paths = [];
 		}
 	});
+
+	function arrivalLabel(point: WeatherPoint): string {
+		if (departureAt === null || point.arrivalAt === undefined) {
+			return formatArrival(point.estimatedMinutes);
+		}
+		return point.estimatedMinutes === 0
+			? `Saída ${formatClock(point.arrivalAt)}`
+			: `~${formatClock(point.arrivalAt)}`;
+	}
 </script>
 
 {#snippet alertBadges(pointAlerts: import('#lib/services/alerts.js').PointAlert[])}
@@ -208,6 +232,23 @@
 	{:else}
 		{#if score}
 			<RouteScoreBadge {score} {alerts} />
+		{/if}
+
+		{#if routeTraits}
+			<div class="px-1 pb-1">
+				<RouteTraits curvyKm={routeTraits.curvyKm} coastalKm={routeTraits.coastalKm} />
+			</div>
+		{/if}
+
+		{#if score && onDepartureChange && departureOptions.length > 0}
+			<DeparturePlanner
+				options={departureOptions}
+				{departureAt}
+				suggested={suggestedDeparture}
+				{rainWindows}
+				currentScore={score.value}
+				onChange={onDepartureChange}
+			/>
 		{/if}
 
 		{#if weatherStale}
@@ -347,9 +388,7 @@
 						>
 							<div class="flex items-center justify-between pl-1">
 								<p class="text-xs text-surface-400">
-									{formatArrival(point.estimatedMinutes)}{point.locationName
-										? ` — ${point.locationName}`
-										: ''}
+									{arrivalLabel(point)}{point.locationName ? ` — ${point.locationName}` : ''}
 								</p>
 								{@render alertBadges(pointAlerts)}
 							</div>

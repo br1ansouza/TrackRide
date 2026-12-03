@@ -20,7 +20,7 @@ export const THRESHOLDS = {
 	heat: { warning: 33, danger: 38 }
 } as const;
 
-function classifyRain(rain: number): AlertSeverity | null {
+export function classifyRain(rain: number): AlertSeverity | null {
 	if (rain >= THRESHOLDS.rain.danger) return 'danger';
 	if (rain >= THRESHOLDS.rain.warning) return 'warning';
 	return null;
@@ -61,7 +61,10 @@ const MESSAGES: Record<AlertType, Record<AlertSeverity, { short: string; long: s
 	},
 	visibility: {
 		warning: { short: 'Visibilidade reduzida', long: 'Visibilidade reduzida em trechos da rota' },
-		danger: { short: 'Visibilidade muito baixa', long: 'Visibilidade muito baixa em trechos da rota' }
+		danger: {
+			short: 'Visibilidade muito baixa',
+			long: 'Visibilidade muito baixa em trechos da rota'
+		}
 	},
 	night: {
 		warning: { short: 'Trecho noturno', long: 'Trechos noturnos na rota' },
@@ -83,10 +86,15 @@ export interface PointAlert {
 	message: string;
 }
 
-export function classifyNight(estimatedMinutes: number): AlertSeverity | null {
-	const arrival = new Date(Date.now() + estimatedMinutes * 60000);
+const NIGHT_STARTS_AT_HOUR = 19;
+const NIGHT_ENDS_AT_HOUR = 6;
+
+export function classifyNight(
+	point: Pick<WeatherPoint, 'estimatedMinutes' | 'arrivalAt'>
+): AlertSeverity | null {
+	const arrival = new Date(point.arrivalAt ?? Date.now() + point.estimatedMinutes * 60000);
 	const hour = arrival.getHours();
-	return (hour >= 19 || hour < 6) ? 'warning' : null;
+	return hour >= NIGHT_STARTS_AT_HOUR || hour < NIGHT_ENDS_AT_HOUR ? 'warning' : null;
 }
 
 export function classifyPoint(point: WeatherPoint): PointAlert[] {
@@ -96,8 +104,9 @@ export function classifyPoint(point: WeatherPoint): PointAlert[] {
 	const wind = classifyWind(point.windSpeed);
 	if (wind) result.push({ type: 'wind', severity: wind, message: MESSAGES.wind[wind].short });
 	const vis = classifyVisibility(point.visibility);
-	if (vis) result.push({ type: 'visibility', severity: vis, message: MESSAGES.visibility[vis].short });
-	const night = classifyNight(point.estimatedMinutes);
+	if (vis)
+		result.push({ type: 'visibility', severity: vis, message: MESSAGES.visibility[vis].short });
+	const night = classifyNight(point);
 	if (night) result.push({ type: 'night', severity: night, message: MESSAGES.night[night].short });
 	const cold = classifyCold(point.feelsLike);
 	if (cold) result.push({ type: 'cold', severity: cold, message: MESSAGES.cold[cold].short });
@@ -119,7 +128,7 @@ export function analyzeRoute(points: WeatherPoint[]): RouteAlert[] {
 		rain: (p) => classifyRain(p.rain),
 		wind: (p) => classifyWind(p.windSpeed),
 		visibility: (p) => classifyVisibility(p.visibility),
-		night: (p) => classifyNight(p.estimatedMinutes),
+		night: (p) => classifyNight(p),
 		cold: (p) => classifyCold(p.feelsLike),
 		heat: (p) => classifyHeat(p.feelsLike)
 	};

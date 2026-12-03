@@ -1,4 +1,5 @@
 import type { LatLng } from '#lib/services/routing.js';
+import { RideStatsRecorder } from '#lib/services/rideStats.js';
 import { calculateBearing, haversineM } from '#lib/utils/mapHelpers.js';
 import { snapToPath } from '#lib/utils/geoMath.js';
 import {
@@ -46,6 +47,7 @@ export function useTracking() {
 	let timerInterval = $state<ReturnType<typeof setInterval>>();
 	let speedInterval = $state<ReturnType<typeof setInterval>>();
 	let lastFix: GeoFix | null = null;
+	let statsRecorder: RideStatsRecorder | null = null;
 	let lastFixAt = 0;
 	let targetSpeedMs = 0;
 	let plannedRoute: LatLng[] = [];
@@ -172,6 +174,7 @@ export function useTracking() {
 		currentPosition = fix.coords;
 		lastFix = fix;
 		lastFixAt = Date.now();
+		statsRecorder?.record(lastFixAt, fix.coords, targetSpeedMs, distanceM);
 		gpsLost = false;
 		checkOffRoute(fix);
 
@@ -197,6 +200,7 @@ export function useTracking() {
 		lastFix = null;
 		lastFixAt = Date.now();
 		startTime = Date.now();
+		statsRecorder = new RideStatsRecorder(startTime);
 		elapsed = 0;
 		snapIndex = 0;
 		lastRerouteAt = 0;
@@ -242,8 +246,10 @@ export function useTracking() {
 			lastPosition: lastFix?.coords ?? null,
 			positionFresh: lastFix !== null && Date.now() - lastFixAt < 15000,
 			distanceKm: Math.round(distanceM / 100) / 10,
-			durationMinutes: Math.round((Date.now() - startTime) / 60000)
+			durationMinutes: Math.round((Date.now() - startTime) / 60000),
+			stats: statsRecorder?.finish(Date.now(), distanceM) ?? null
 		};
+		statsRecorder = null;
 		active = false;
 		trackedPath = [];
 		displayPath = [];
