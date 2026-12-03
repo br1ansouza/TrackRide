@@ -150,7 +150,7 @@ function toSlot(entry: OwmForecastEntry): ForecastSlot | null {
 	};
 }
 
-async function fetchForecastAt(sample: SamplePoint): Promise<RouteForecast | null> {
+export async function fetchForecastAt(sample: SamplePoint): Promise<RouteForecast | null> {
 	const data = await fetchForecast(sample.coords[0], sample.coords[1]);
 	const entries = (data?.list ?? []) as OwmForecastEntry[];
 	const slots = entries.map(toSlot).filter((slot): slot is ForecastSlot => slot !== null);

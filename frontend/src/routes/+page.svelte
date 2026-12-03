@@ -10,6 +10,11 @@
 	import RouteWeather from '#lib/components/RouteWeather.svelte';
 	import RouteAlternatives from '#lib/components/RouteAlternatives.svelte';
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
+	import WeatherAheadBanner from '#lib/components/WeatherAheadBanner.svelte';
+	import { useWeatherWatch } from '#lib/stores/useWeatherWatch.svelte.js';
+	import { findTollPlazas } from '#lib/services/tolls.js';
+	import { classifyRain } from '#lib/services/alerts.js';
+	import type { RideInsights } from '#lib/types/rideSummary.js';
 	import BottomNav from '#lib/components/BottomNav.svelte';
 	import MobileSearch from '#lib/components/MobileSearch.svelte';
 	import DesktopHeader from '#lib/components/DesktopHeader.svelte';
@@ -33,6 +38,7 @@
 	const connectivity = useConnectivity();
 	const route = useRouteSearch();
 	const tracking = useTracking();
+	const weatherWatch = useWeatherWatch();
 
 	$effect(() => {
 		if (!auth.loading && !auth.isLoggedIn) goto('/login');
@@ -97,6 +103,7 @@
 	let summary = $state<CreateRouteParams | null>(null);
 	let summaryStatus = $state<'saving' | 'local' | 'synced' | 'failed'>('saving');
 	let summaryExploreId: number | null = null;
+	let insights = $state<RideInsights | null>(null);
 	async function saveSummary() {
 		if (!summary) return;
 		summaryStatus = 'saving';
@@ -158,6 +165,18 @@
 				tracking.speedKmh
 			);
 		}
+	});
+
+	$effect(() => {
+		const position = tracking.snappedPosition ?? tracking.currentPosition;
+		if (!tracking.active || !position) return;
+		const planned = tracking.plannedRoute.length >= 2 ? tracking.plannedRoute : route.routeCoords;
+		void weatherWatch.update(
+			planned,
+			position,
+			tracking.distanceKm * 1000,
+			tracking.speedKmh / 3.6
+		);
 	});
 
 	function showRouteOverview() {
@@ -273,8 +292,40 @@
 		beginTracking();
 	}
 
+	function buildInsights(stats: RideInsights['stats'], riddenKm: number): RideInsights {
+		const destination = route.weatherPoints[route.weatherPoints.length - 1];
+		const forecast = route.weatherPoints.filter((point) => point.distanceKm <= riddenKm);
+		const temperatures = forecast.map((point) => point.temp);
+		return {
+			stats,
+			tolls: { status: connectivity.online ? 'loading' : 'unavailable', plazas: [] },
+			planned: destination
+				? { distanceKm: destination.distanceKm, minutes: destination.estimatedMinutes }
+				: null,
+			weather:
+				forecast.length > 0
+					? {
+							minTemp: Math.min(...temperatures),
+							maxTemp: Math.max(...temperatures),
+							rainyStretches: forecast.filter((point) => classifyRain(point.rain) !== null).length
+						}
+					: null
+		};
+	}
+
+	async function countTolls(ride: CreateRouteParams, path: LatLng[]) {
+		if (!connectivity.online) return;
+		const plazas = await findTollPlazas(path);
+		if (summary?.client_id !== ride.client_id || !insights) return;
+		insights = {
+			...insights,
+			tolls: plazas ? { status: 'ready', plazas } : { status: 'unavailable', plazas: [] }
+		};
+	}
+
 	async function stopTracking() {
 		vibrateHeavy();
+		weatherWatch.reset();
 		const result = tracking.stop();
 		route.mapRef?.clearTracking();
 
@@ -312,6 +363,8 @@
 
 		summary = rideParams;
 		summaryExploreId = route.exploreRouteId;
+		insights = buildInsights(result.stats, result.distanceKm);
+		void countTolls(rideParams, result.path);
 		await saveSummary();
 	}
 
@@ -389,6 +442,9 @@
 						speedKmh={tracking.speedKmh}
 						onStop={stopTracking}
 					/>
+					{#if weatherWatch.ahead}
+						<WeatherAheadBanner ahead={weatherWatch.ahead} onDismiss={weatherWatch.dismiss} />
+					{/if}
 				{/if}
 
 				{#if showRouteAlternatives}
@@ -757,6 +813,7 @@
 	<RideSummary
 		ride={summary}
 		status={summaryStatus}
+		{insights}
 		onClose={() => (summary = null)}
 		onRetry={saveSummary}
 	/>

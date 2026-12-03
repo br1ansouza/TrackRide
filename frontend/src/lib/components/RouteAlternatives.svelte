@@ -34,7 +34,6 @@
 	}: Props = $props();
 
 	const fastest = $derived(options[0]);
-	let compared = $state(false);
 	let group = $state<HTMLDivElement>();
 
 	$effect(() => {
@@ -71,10 +70,6 @@
 		if (distinctName) return distinctName;
 		return options.length > 2 ? `Alternativa ${index}` : 'Alternativa';
 	}
-
-	$effect(() => {
-		if (selectedIndex !== 0) compared = true;
-	});
 </script>
 
 <div class="flex flex-col gap-2">
@@ -129,10 +124,6 @@
 	{#if preferenceChosen}
 		<p class="route-option-hint mx-4 self-start rounded-full px-3 py-1 text-xs text-surface-200">
 			Modo Tranquilo: escolhemos o caminho mais prazeroso
-		</p>
-	{:else if !compared}
-		<p class="route-option-hint mx-4 self-start rounded-full px-3 py-1 text-xs text-surface-200">
-			Toque no traçado claro ou no cartão para comparar
 		</p>
 	{/if}
 	<p class="sr-only" role="status" aria-live="polite">
