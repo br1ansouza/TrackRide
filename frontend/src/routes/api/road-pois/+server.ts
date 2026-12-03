@@ -1,4 +1,10 @@
-import { roadPoiQuery, shapeRoadPois, queryOverpass } from '#lib/services/external/overpass.js';
+import {
+	roadPoiQuery,
+	shapeRoadPois,
+	tollBoothQuery,
+	shapeTollPlazas,
+	queryOverpass
+} from '#lib/services/external/overpass.js';
 import { TtlCache } from '#lib/utils/ttlCache.js';
 import type { RequestHandler } from './$types';
 
@@ -43,18 +49,23 @@ export const GET: RequestHandler = async ({ url }) => {
 		});
 	}
 
+	const tolls = url.searchParams.get('kind') === 'tolls';
 	const around = `around:${parseRadius(url)},${path.join(',')}`;
-	const cached = cache.get(around);
+	const cacheKey = `${tolls ? 'tolls' : 'pois'}:${around}`;
+	const cached = cache.get(cacheKey);
 	if (cached) return new Response(cached, { headers: { 'Content-Type': 'application/json' } });
 
-	const data = await queryOverpass(roadPoiQuery(around));
+	const data = await queryOverpass(tolls ? tollBoothQuery(around) : roadPoiQuery(around));
 	if (!data) {
 		return new Response(JSON.stringify([]), {
+			status: tolls ? 502 : 200,
 			headers: { 'Content-Type': 'application/json', 'X-TrackRide-Degraded': 'overpass' }
 		});
 	}
 
-	const body = JSON.stringify(shapeRoadPois(data.elements));
-	cache.set(around, body);
+	const body = JSON.stringify(
+		tolls ? shapeTollPlazas(data.elements) : shapeRoadPois(data.elements)
+	);
+	cache.set(cacheKey, body);
 	return new Response(body, { headers: { 'Content-Type': 'application/json' } });
 };

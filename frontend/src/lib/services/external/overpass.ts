@@ -71,6 +71,33 @@ export interface RoadPoi {
 
 const MAX_ROAD_POIS = 400;
 
+export interface TollPlaza {
+	name: string;
+	lat: number;
+	lon: number;
+}
+
+const TOLL_PLAZA_MERGE_DEG = 0.01;
+
+export function tollBoothQuery(around: string): string {
+	return `[out:json][timeout:25];node["barrier"="toll_booth"](${around});out body 200;`;
+}
+
+export function shapeTollPlazas(elements: OverpassElement[]): TollPlaza[] {
+	const plazas: TollPlaza[] = [];
+	for (const element of elements) {
+		if (element.lat === undefined || element.lon === undefined) continue;
+		const { lat, lon } = element;
+		const known = plazas.some(
+			(plaza) =>
+				Math.abs(plaza.lat - lat) < TOLL_PLAZA_MERGE_DEG &&
+				Math.abs(plaza.lon - lon) < TOLL_PLAZA_MERGE_DEG
+		);
+		if (!known) plazas.push({ name: element.tags?.name ?? element.tags?.operator ?? '', lat, lon });
+	}
+	return plazas;
+}
+
 export function roadPoiQuery(around: string): string {
 	return (
 		`[out:json][timeout:25];(` +
