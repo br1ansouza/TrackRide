@@ -25,13 +25,13 @@ passando ali.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/mapa.jpg" width="190" alt="Mapa com posição GPS" /><br /><sub><b>Mapa</b><br />Posição ao vivo, tema escuro</sub></td>
+    <td align="center"><img src="docs/mapa.jpg" width="190" alt="Mapa com rotas alternativas e clima por trecho" /><br /><sub><b>Mapa</b><br />Rotas alternativas com nota e clima</sub></td>
     <td align="center"><img src="docs/clima.jpg" width="190" alt="Clima na rota" /><br /><sub><b>Clima na rota</b><br />Score e previsão por ponto</sub></td>
     <td align="center"><img src="docs/postos.jpg" width="190" alt="Sugestão de postos" /><br /><sub><b>Postos</b><br />Sugestão a cada X km</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/paradas.jpg" width="190" alt="Paradas e mapa offline" /><br /><sub><b>Paradas</b><br />Salvar e baixar offline</sub></td>
-    <td align="center"><img src="docs/tracking.jpg" width="190" alt="Rota em andamento" /><br /><sub><b>Em rota</b><br />Distância, tempo e velocidade</sub></td>
+    <td align="center"><img src="docs/tracking.jpg" width="190" alt="Rota em andamento com aviso de chuva à frente" /><br /><sub><b>Em rota</b><br />Distância, tempo e aviso de chuva</sub></td>
     <td align="center"><img src="docs/explore.jpg" width="190" alt="Rotas próximas" /><br /><sub><b>Explorar</b><br />Rotas públicas por proximidade</sub></td>
   </tr>
 </table>
