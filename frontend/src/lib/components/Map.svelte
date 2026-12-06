@@ -314,11 +314,11 @@
 	): Promise<RouteData | null> {
 		await mapReady;
 		if (!map) return null;
-		clearRoute();
-		const version = drawVersion;
-		placeRouteMarkers(originCoords, destCoords);
+		const version = ++drawVersion;
 		const routeData = await fetchRoute(originCoords, destCoords, waypoints, { bearingDeg });
 		if (!routeData || version !== drawVersion) return null;
+		clearRoute();
+		placeRouteMarkers(originCoords, destCoords);
 		return renderRouteLine(originCoords, destCoords, routeData, skipFit) ? routeData : null;
 	}
 
