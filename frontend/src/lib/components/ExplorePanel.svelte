@@ -80,12 +80,12 @@
 					<Compass size={18} style="color: var(--color-ride-route-300);" />
 				</Tooltip.Trigger>
 				<Tooltip.Positioner class="z-[1100]" style="z-index: 1100;">
-					<Tooltip.Content class="rounded-md bg-surface-700 px-2 py-1 text-xs text-white shadow-lg">
+					<Tooltip.Content class="rounded-md bg-surface-700 px-2 py-1 text-xs text-ink shadow-lg">
 						Rotas públicas em um raio de 80 km
 					</Tooltip.Content>
 				</Tooltip.Positioner>
 			</Tooltip>
-			<h2 class="text-lg font-semibold text-white">Rotas próximas</h2>
+			<h2 class="text-lg font-semibold text-ink">Rotas próximas</h2>
 		</div>
 		<button type="button" onclick={onClose} class="text-surface-400 hover:text-surface-200">
 			<X size={18} />
@@ -107,7 +107,7 @@
 				}}
 				class="flex flex-col gap-1 rounded-lg bg-surface-700 p-3 text-left transition-colors hover:bg-surface-600"
 			>
-				<span class="text-sm font-medium text-white">{route.origin_name}</span>
+				<span class="text-sm font-medium text-ink">{route.origin_name}</span>
 				<span class="flex items-center gap-1 text-xs text-surface-400"
 					><ArrowDown size={10} /> {route.destination_name}</span
 				>

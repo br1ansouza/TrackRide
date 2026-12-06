@@ -43,7 +43,7 @@
 	></div>
 	<div class="relative flex w-full max-w-sm flex-col gap-6" in:fly={transitions.panel}>
 		<div class="flex flex-col items-center gap-2">
-			<h1 class="text-2xl font-bold text-white">Nova senha</h1>
+			<h1 class="text-2xl font-bold text-ink">Nova senha</h1>
 			<p class="text-sm text-surface-400">Crie uma nova senha para sua conta</p>
 		</div>
 
@@ -63,7 +63,7 @@
 						placeholder="Mínimo 6 caracteres"
 						required
 						minlength={6}
-						class="input w-full rounded-md bg-surface-800 py-3 pl-3 pr-3 text-base text-white placeholder-surface-500"
+						class="input w-full rounded-md bg-surface-800 py-3 pl-3 pr-3 text-base text-ink placeholder-surface-500"
 					/>
 				</div>
 
@@ -75,7 +75,7 @@
 						placeholder="Repita a senha"
 						required
 						minlength={6}
-						class="input w-full rounded-md bg-surface-800 py-3 pl-3 pr-3 text-base text-white placeholder-surface-500"
+						class="input w-full rounded-md bg-surface-800 py-3 pl-3 pr-3 text-base text-ink placeholder-surface-500"
 					/>
 				</div>
 

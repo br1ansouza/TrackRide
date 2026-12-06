@@ -76,7 +76,7 @@
 						</Tooltip.Trigger>
 						<Tooltip.Positioner class="z-[1100]" style="z-index: 1100;">
 							<Tooltip.Content
-								class="rounded bg-surface-900 px-2 py-1 text-xs text-white shadow-lg"
+								class="rounded bg-surface-900 px-2 py-1 text-xs text-ink shadow-lg"
 							>
 								{alert.message}
 							</Tooltip.Content>

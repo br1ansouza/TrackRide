@@ -39,7 +39,7 @@
 			<CloudRain size={20} class="mt-0.5 shrink-0" style="color: {tone};" />
 		{/if}
 		<div class="flex flex-col gap-0.5">
-			<p class="text-sm font-semibold text-white">{title} em {ahead.distanceKm} km</p>
+			<p class="text-sm font-semibold text-ink">{title} em {ahead.distanceKm} km</p>
 			<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-surface-200">
 				<span class="text-surface-300">~{ahead.etaMinutes} min</span>
 				{#if ahead.shelter}

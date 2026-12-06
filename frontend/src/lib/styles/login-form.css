@@ -101,7 +101,7 @@
 	border-radius: 12px;
 	background: var(--color-ride-route-500);
 	border: 1px solid color-mix(in oklch, var(--color-ride-route-100) 22%, transparent);
-	color: var(--color-surface-50);
+	color: #fff;
 	font-size: 15px;
 	font-weight: 700;
 	transition:

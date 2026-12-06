@@ -312,7 +312,7 @@
 		min-height: 48px;
 		border-radius: 14px;
 		background: var(--color-ride-route-500);
-		color: var(--color-surface-50);
+		color: #fff;
 		font-weight: 600;
 	}
 	button:disabled {

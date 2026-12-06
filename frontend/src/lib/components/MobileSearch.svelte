@@ -24,7 +24,7 @@
 	transition:fly={transitions.popup}
 >
 	<div class="flex items-center justify-between">
-		<span class="text-sm font-semibold text-white">Planejar rota</span>
+		<span class="text-sm font-semibold text-ink">Planejar rota</span>
 		<button type="button" onclick={onClose} class="text-surface-400">
 			<X size={18} />
 		</button>

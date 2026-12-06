@@ -129,7 +129,7 @@
 				animate:flip={transitions.quick}
 			>
 				<Icon size={14} style="color: var({colors.fg});" />
-				<span class="min-w-0 flex-1 truncate text-sm text-white">{stop.name}</span>
+				<span class="min-w-0 flex-1 truncate text-sm text-ink">{stop.name}</span>
 				<button
 					type="button"
 					onclick={() => onRemove(i)}
@@ -163,7 +163,7 @@
 							/>
 							<span
 								class="text-[9px] leading-tight {selectedIndex === i
-									? 'text-white'
+									? 'text-ink'
 									: 'text-surface-500'}">{st.label}</span
 							>
 						</button>
@@ -210,7 +210,7 @@
 							min={FUEL_INTERVAL_MIN}
 							max={FUEL_INTERVAL_MAX}
 							disabled={suggestingFuel}
-							class="w-16 rounded-md bg-surface-800 px-2 py-1 text-center text-sm text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+							class="w-16 rounded-md bg-surface-800 px-2 py-1 text-center text-sm text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 						/>
 						<span class="text-xs text-surface-400">km</span>
 					</div>

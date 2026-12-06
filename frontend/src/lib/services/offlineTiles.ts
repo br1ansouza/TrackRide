@@ -4,13 +4,21 @@ import type { LatLng } from './routing';
 import { idbGet, idbPut } from '#lib/utils/idb.js';
 import { corridorTiles } from '#lib/utils/tileMath.js';
 import { haversineM } from '#lib/utils/mapHelpers.js';
+import type { ThemeMode } from '#lib/stores/theme.svelte.js';
 
-const STYLE_URL = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+const STYLE_URLS: Record<ThemeMode, string> = {
+	dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+	light: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+};
+const STYLE_CACHE_KEYS: Record<ThemeMode, string> = {
+	dark: 'map-style',
+	light: 'map-style-light'
+};
+const SPRITE_FILES = ['.json', '.png', '@2x.json', '@2x.png'];
 const PROTOCOL = 'offline';
 const PREFETCH_ZOOMS = [7, 8, 9, 10, 11, 12, 13, 14];
 const DECIMATE_STEP_M = 1000;
 const CONCURRENCY = 6;
-const STYLE_CACHE_KEY = 'map-style';
 const TEMPLATE_CACHE_KEY = 'map-tile-template';
 
 let protocolRegistered = false;
@@ -46,18 +54,53 @@ export function registerOfflineProtocol(): void {
 	});
 }
 
-export async function prepareMapStyle(): Promise<StyleSpecification | string> {
-	const cached = await idbGet<StyleSpecification>('cache', STYLE_CACHE_KEY).catch(() => undefined);
-	if (cached) {
-		void refreshMapStyle();
-		return cached;
-	}
-	return refreshMapStyle();
+function otherMode(mode: ThemeMode): ThemeMode {
+	return mode === 'dark' ? 'light' : 'dark';
 }
 
-async function refreshMapStyle(): Promise<StyleSpecification | string> {
+function cachedStyle(mode: ThemeMode): Promise<StyleSpecification | undefined> {
+	return idbGet<StyleSpecification>('cache', STYLE_CACHE_KEYS[mode]).catch(() => undefined);
+}
+
+export async function prepareMapStyle(
+	mode: ThemeMode
+): Promise<{ style: StyleSpecification | string; mode: ThemeMode }> {
+	const cached = await cachedStyle(mode);
+	if (cached) {
+		void refreshMapStyle(mode);
+		void warmMapStyle(otherMode(mode));
+		return { style: cached, mode };
+	}
+	const fresh = await refreshMapStyle(mode);
+	if (fresh) {
+		void warmMapStyle(otherMode(mode));
+		return { style: fresh, mode };
+	}
+	const fallback = await cachedStyle(otherMode(mode));
+	if (fallback) return { style: fallback, mode: otherMode(mode) };
+	return { style: STYLE_URLS[mode], mode };
+}
+
+async function warmMapStyle(mode: ThemeMode): Promise<void> {
+	const style = await refreshMapStyle(mode);
+	if (!style || typeof style.sprite !== 'string') return;
+	const spriteUrl = toFetchUrl(style.sprite);
+	await Promise.all(
+		SPRITE_FILES.map(async (suffix) => {
+			const url = `${spriteUrl}${suffix}`;
+			try {
+				const existing = await idbGet<ArrayBuffer>('tiles', url);
+				if (existing !== undefined) return;
+				const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+				if (response.ok) await idbPut('tiles', url, await response.arrayBuffer());
+			} catch {}
+		})
+	);
+}
+
+async function refreshMapStyle(mode: ThemeMode): Promise<StyleSpecification | null> {
 	try {
-		const styleResponse = await fetch(STYLE_URL, { signal: AbortSignal.timeout(8000) });
+		const styleResponse = await fetch(STYLE_URLS[mode], { signal: AbortSignal.timeout(8000) });
 		if (!styleResponse.ok) throw new Error(`Style ${styleResponse.status}`);
 		const style: StyleSpecification = await styleResponse.json();
 
@@ -81,15 +124,12 @@ async function refreshMapStyle(): Promise<StyleSpecification | string> {
 		if (style.sprite && typeof style.sprite === 'string')
 			style.sprite = toProtocolUrl(style.sprite);
 
-		idbPut('cache', STYLE_CACHE_KEY, style).catch((error) =>
+		idbPut('cache', STYLE_CACHE_KEYS[mode], style).catch((error) =>
 			console.error('Falha ao cachear style:', error)
 		);
 		return style;
 	} catch {
-		const cached = await idbGet<StyleSpecification>('cache', STYLE_CACHE_KEY).catch(
-			() => undefined
-		);
-		return cached ?? STYLE_URL;
+		return null;
 	}
 }
 

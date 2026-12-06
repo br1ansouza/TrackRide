@@ -46,7 +46,7 @@
 		<line class="max" x1={maxTick[0][0]} y1={maxTick[0][1]} x2={maxTick[1][0]} y2={maxTick[1][1]} />
 	</svg>
 	<div class="absolute inset-x-0 bottom-0 flex flex-col items-center">
-		<span class="text-4xl font-bold leading-none text-white tabular-nums">
+		<span class="text-4xl font-bold leading-none text-ink tabular-nums">
 			{Math.round(needle.current)}
 		</span>
 		<span class="text-xs text-surface-300">km/h de média em movimento</span>
@@ -54,7 +54,7 @@
 </div>
 <p class="mt-2 flex items-center justify-center gap-1.5 text-xs text-surface-300">
 	<span class="max-key"></span>
-	máxima de <strong class="font-semibold text-white">{maxKmh} km/h</strong>
+	máxima de <strong class="font-semibold text-ink">{maxKmh} km/h</strong>
 </p>
 
 <style>

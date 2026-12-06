@@ -1,7 +1,8 @@
 import * as maplibregl from 'maplibre-gl';
 import type { LatLng, RouteData } from '#lib/services/routing.js';
 import { divergencePoint } from '#lib/services/routeAlternatives.js';
-import { cssVar } from '#lib/utils/color.js';
+import type { ThemeMode } from '#lib/stores/theme.svelte.js';
+import { lineColor } from '#lib/utils/mapTheme.js';
 import { toLineCoords, toLngLat } from '#lib/utils/mapHelpers.js';
 import { formatTime } from '#lib/utils/routeFormat.js';
 
@@ -44,7 +45,8 @@ export class MapRouteAlternatives {
 		return this.paths.length > 0;
 	}
 
-	addLayers(): void {
+	addLayers(mode: ThemeMode): void {
+		const color = (layerId: string) => lineColor(layerId, mode, this.map.getContainer());
 		this.map.addSource(SOURCE_ID, {
 			type: 'geojson',
 			data: { type: 'FeatureCollection', features: [] }
@@ -55,7 +57,7 @@ export class MapRouteAlternatives {
 			source: SOURCE_ID,
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-surface-950'),
+				'line-color': color('route-alternatives-casing'),
 				'line-width': widthByZoom(5, 12, 19),
 				'line-opacity': 0.3
 			}
@@ -66,7 +68,7 @@ export class MapRouteAlternatives {
 			source: SOURCE_ID,
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-ride-route-100'),
+				'line-color': color('route-alternatives-line'),
 				'line-width': widthByZoom(3, 8, 13),
 				'line-opacity': 0.8
 			}
@@ -77,7 +79,7 @@ export class MapRouteAlternatives {
 			source: SOURCE_ID,
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-surface-950'),
+				'line-color': color(HIT_LAYER_ID),
 				'line-width': HIT_WIDTH_PX,
 				'line-opacity': 0
 			}

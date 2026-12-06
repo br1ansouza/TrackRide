@@ -1,4 +1,6 @@
 @theme {
+	--color-ink: #ffffff;
+
 	/* ── Rota ── (base: primary) */
 	--color-ride-route-50: var(--color-primary-50); /* #d4e6ff */
 	--color-ride-route-100: var(--color-primary-100); /* #a7cefe */
