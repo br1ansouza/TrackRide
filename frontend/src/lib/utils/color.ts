@@ -1,5 +1,5 @@
-export function cssVar(name: string): string {
-	const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export function cssVar(name: string, scope: Element = document.documentElement): string {
+	const raw = getComputedStyle(scope).getPropertyValue(name).trim();
 	if (!raw) return '';
 	if (raw.startsWith('#') || raw.startsWith('rgb')) return raw;
 	if (raw.startsWith('oklch') || raw.startsWith('hsl') || raw.startsWith('lab') || raw.startsWith('lch')) {

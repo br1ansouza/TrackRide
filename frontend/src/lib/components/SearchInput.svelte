@@ -119,7 +119,7 @@
 <div class="relative flex-1">
 	<div class="relative">
 		{#if isMyLocation}
-			<span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white">
+			<span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink">
 				<MapPin size={14} />
 			</span>
 		{/if}
@@ -130,7 +130,7 @@
 			oninput={handleInput}
 			onfocus={handleFocus}
 			onblur={handleBlur}
-			class="input w-full rounded-md bg-surface-800 text-white placeholder-surface-400 {isMyLocation
+			class="input w-full rounded-md bg-surface-800 text-ink placeholder-surface-400 {isMyLocation
 				? 'pl-8'
 				: 'pl-3'} {large ? 'py-3 pr-3 text-base' : 'py-2 pr-3 text-sm'}"
 		/>
@@ -145,7 +145,7 @@
 							e.preventDefault();
 							selectMyLocation();
 						}}
-						class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white hover:bg-surface-700"
+						class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink hover:bg-surface-700"
 					>
 						<MapPin size={16} />
 						Minha localização
@@ -164,7 +164,7 @@
 							e.preventDefault();
 							selectResult(result);
 						}}
-						class="w-full px-3 py-2 text-left text-sm text-white hover:bg-surface-700"
+						class="w-full px-3 py-2 text-left text-sm text-ink hover:bg-surface-700"
 					>
 						{result.label}
 					</button>

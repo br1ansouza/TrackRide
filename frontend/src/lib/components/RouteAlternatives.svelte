@@ -91,11 +91,11 @@
 				class="route-option pointer-events-auto flex min-w-[9.75rem] max-w-[13.5rem] shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left shadow-lg backdrop-blur-sm"
 				class:route-option-selected={selected}
 			>
-				<span class="flex items-center gap-1.5 text-xs font-semibold text-white">
+				<span class="flex items-center gap-1.5 text-xs font-semibold text-ink">
 					<span class="route-option-swatch h-1.5 w-4 rounded-full"></span>
 					{optionName(index)}
 				</span>
-				<span class="text-sm font-semibold text-white">
+				<span class="text-sm font-semibold text-ink">
 					{formatTime(minutes(option.totalDuration))} · {km(option.totalDistance)} km
 				</span>
 				<span class="flex items-center gap-1 text-xs text-surface-300">

@@ -23,6 +23,7 @@
 	import { useMobile } from '#lib/stores/mobile.svelte.js';
 	import { useAuth } from '#lib/stores/auth.svelte.js';
 	import { useConnectivity } from '#lib/stores/connectivity.svelte.js';
+	import { useTheme } from '#lib/stores/theme.svelte.js';
 	import { useRouteSearch } from '#lib/stores/useRouteSearch.svelte.js';
 	import { useTracking } from '#lib/stores/useTracking.svelte.js';
 	import { type CreateRouteParams } from '#lib/services/routes.js';
@@ -37,6 +38,7 @@
 	const mobile = useMobile();
 	const auth = useAuth();
 	const connectivity = useConnectivity();
+	const theme = useTheme();
 	const route = useRouteSearch();
 	const tracking = useTracking();
 	const weatherWatch = useWeatherWatch();
@@ -454,6 +456,7 @@
 						bind:this={route.mapRef}
 						controlsVisible={!mobile.isMobile ||
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
+						theme={theme.mode}
 						onAlternativeSelect={route.selectRouteOption}
 					/>
 				{:catch}<p class="p-4 text-sm text-surface-300">
@@ -546,7 +549,7 @@
 							class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-800/90 shadow-lg backdrop-blur-sm"
 							title="Ver rota inteira"
 						>
-							<Maximize2 size={18} class="text-white" />
+							<Maximize2 size={18} class="text-ink" />
 						</button>
 						<button
 							type="button"
@@ -554,7 +557,7 @@
 							class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-800/90 shadow-lg backdrop-blur-sm"
 							title="Zoom na sua posição"
 						>
-							<LocateFixed size={18} class="text-white" />
+							<LocateFixed size={18} class="text-ink" />
 						</button>
 					</div>
 				{/if}
@@ -583,7 +586,7 @@
 				{:else if historyOpen}
 					<aside class="flex w-80 flex-col gap-2 overflow-y-auto bg-surface-800 p-4">
 						<div class="flex items-center justify-between">
-							<h2 class="text-lg font-semibold text-white">Histórico de viagens</h2>
+							<h2 class="text-lg font-semibold text-ink">Histórico de viagens</h2>
 							<button
 								type="button"
 								onclick={() => (historyOpen = false)}
@@ -726,7 +729,7 @@
 						transition:fly={transitions.panel}
 					>
 						<div class="flex items-center justify-between pb-3">
-							<h2 class="text-lg font-semibold text-white">Histórico de viagens</h2>
+							<h2 class="text-lg font-semibold text-ink">Histórico de viagens</h2>
 							<button
 								type="button"
 								onclick={() => (historyOpen = false)}

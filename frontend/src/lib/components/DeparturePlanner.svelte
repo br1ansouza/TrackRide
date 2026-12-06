@@ -65,7 +65,7 @@
 		<Clock size={16} class="shrink-0 text-surface-300" />
 		<span class="flex-1 truncate text-sm text-surface-200">
 			Saída
-			<strong class="font-semibold text-white">
+			<strong class="font-semibold text-ink">
 				{departureAt === null ? 'agora' : formatDayClock(departureAt)}
 			</strong>
 		</span>
@@ -136,7 +136,7 @@
 					<button
 						type="button"
 						onclick={() => onChange(null)}
-						class="ml-1 inline-flex min-h-6 items-center gap-1 font-semibold text-white underline underline-offset-2"
+						class="ml-1 inline-flex min-h-6 items-center gap-1 font-semibold text-ink underline underline-offset-2"
 					>
 						<Undo2 size={11} />
 						Voltar para agora
@@ -154,7 +154,7 @@
 							: 'var(--color-ride-alert-300)'};"
 					/>
 					<p class="text-[11px] leading-snug text-surface-200">
-						<strong class="font-semibold text-white">
+						<strong class="font-semibold text-ink">
 							{window.severity === 'danger' ? 'Chuva forte' : 'Chuva moderada'}
 						</strong>
 						{rainRange(window)}

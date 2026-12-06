@@ -4,6 +4,7 @@
 	import { toaster } from '#lib/stores/toaster.js';
 	import { hideSystemBars } from '#lib/utils/systemBars.js';
 	import ConnectionStatus from '#lib/components/ConnectionStatus.svelte';
+	import '#lib/stores/theme.svelte.js';
 	import favicon from '#lib/assets/favicon.png';
 	import '../app.css';
 
