@@ -222,3 +222,82 @@ test('an IndexedDB transaction abort keeps the summary open and can be retried',
 	).toBeVisible();
 	expect(errors).toEqual([]);
 });
+
+function riderMarkerOffset(page: Page) {
+	return page.evaluate(() => {
+		const marker = document.querySelector('.map-rider-marker') as HTMLElement | null;
+		return marker?.style.transform.match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/)?.[2] ?? null;
+	});
+}
+
+test('the rider marker keeps moving with poor-accuracy GPS fixes while offline', async ({
+	page
+}) => {
+	const { errors } = await prepareRide(page);
+	const sendFix = (latitude: number, accuracy: number) =>
+		page.evaluate(
+			([lat, acc]) => {
+				const state = window as any;
+				const fix = {
+					timestamp: Date.now(),
+					coords: { latitude: lat, longitude: -48.5, accuracy: acc, speed: 10, heading: 180 }
+				};
+				for (const callback of state.gpsCallbacks.values()) callback(fix);
+			},
+			[latitude, accuracy]
+		);
+
+	await page.getByTitle('Ver rota inteira').click();
+	await page.waitForTimeout(2500);
+	const atDestination = Number(await riderMarkerOffset(page));
+	await page.waitForTimeout(500);
+	expect(Number(await riderMarkerOffset(page))).toBe(atDestination);
+
+	await sendFix(-27.493, 35);
+	await page.waitForTimeout(1500);
+	const afterFair = Number(await riderMarkerOffset(page));
+	expect(afterFair).toBeGreaterThan(atDestination + 20);
+
+	await sendFix(-27.497, 80);
+	await page.waitForTimeout(1500);
+	expect(Number(await riderMarkerOffset(page))).toBeGreaterThan(afterFair + 20);
+	expect(errors).toEqual([]);
+});
+
+test('leaving the route offline keeps the planned route and warns once', async ({ page }) => {
+	const { errors } = await prepareRide(page);
+	for (let i = 0; i < 3; i++) {
+		await page.evaluate(
+			(longitude) => {
+				const state = window as any;
+				const fix = {
+					timestamp: Date.now(),
+					coords: { latitude: -27.49, longitude, accuracy: 5, speed: 10, heading: 90 }
+				};
+				for (const callback of state.gpsCallbacks.values()) callback(fix);
+			},
+			-48.49 + i * 0.002
+		);
+		await page.waitForTimeout(1200);
+	}
+	await expect(page.getByText('Fora da rota', { exact: true })).toHaveCount(1);
+	await expect(page.getByText('Recalculando rota', { exact: true })).toHaveCount(0);
+	await expect(page.locator('.map-endpoint-marker--destination')).toHaveCount(1);
+	expect(errors).toEqual([]);
+});
+
+test('the offline notice gets out of the way of the ride panel', async ({ page }) => {
+	await prepareRide(page);
+	const notice = page.getByText('Sem conexão com a internet', { exact: true });
+	await expect(notice).toBeHidden({ timeout: 8000 });
+	await expect(page.getByRole('button', { name: 'Encerrar rota', exact: true })).toBeVisible();
+});
+
+test('the connection notice can be closed', async ({ page }) => {
+	await page.route('**/up', (route) => route.fulfill({ status: 503, body: 'down', headers: cors }));
+	await page.goto('/login');
+	const notice = page.locator('.connection-status');
+	await expect(notice).toBeVisible();
+	await page.getByRole('button', { name: 'Fechar aviso de conexão' }).click();
+	await expect(notice).toBeHidden();
+});

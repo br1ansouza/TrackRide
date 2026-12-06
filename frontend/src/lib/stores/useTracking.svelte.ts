@@ -53,7 +53,7 @@ export function useTracking() {
 	let plannedRoute: LatLng[] = [];
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
 	let snapIndex = 0;
-	let snappedPosition: LatLng | null = null;
+	let snappedPosition = $state<LatLng | null>(null);
 	let displayPath = $state<LatLng[]>([]);
 	let offRouteSince = 0;
 	let offRouteFixes = 0;
@@ -148,8 +148,21 @@ export function useTracking() {
 		return haversineM(lastFix.coords, fix.coords) / dt;
 	}
 
+	function snapForDisplay(fix: GeoFix): LatLng {
+		if (inApproach || plannedRoute.length < 2) return fix.coords;
+		const snap = snapToPath(plannedRoute, fix.coords, snapIndex);
+		return snap.distanceM <= offRouteThreshold(fix) ? snap.point : fix.coords;
+	}
+
 	function addPoint(fix: GeoFix) {
-		if (fix.accuracyM !== null && fix.accuracyM > ACCURACY_REJECT_M) return;
+		if (lastFix && fix.timestamp < lastFix.timestamp) return;
+		if (fix.accuracyM !== null && fix.accuracyM > ACCURACY_REJECT_M) {
+			currentPosition = fix.coords;
+			snappedPosition = snapForDisplay(fix);
+			lastFixAt = Date.now();
+			gpsLost = false;
+			return;
+		}
 
 		targetSpeedMs = instantSpeedMs(fix);
 		if (targetSpeedMs < STOPPED_MS) {
@@ -176,6 +189,7 @@ export function useTracking() {
 		lastFixAt = Date.now();
 		statsRecorder?.record(lastFixAt, fix.coords, targetSpeedMs, distanceM);
 		gpsLost = false;
+		snappedPosition = null;
 		checkOffRoute(fix);
 
 		if (moved) displayPath = [...displayPath, snappedPosition ?? fix.coords];
