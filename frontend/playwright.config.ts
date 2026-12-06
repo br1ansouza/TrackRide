@@ -23,6 +23,10 @@ export default defineConfig({
 				command: 'npm run dev -- --host 127.0.0.1 --port 5174',
 				url: 'http://127.0.0.1:5174/login',
 				timeout: 60000,
-				env: { VITE_API_URL: 'http://127.0.0.1:3000' }
+				env: {
+					VITE_API_URL: 'http://127.0.0.1:3000',
+					VITE_APP_BUILD: '1001',
+					VITE_APP_VERSION_NAME: '0.3.1'
+				}
 			}
 });

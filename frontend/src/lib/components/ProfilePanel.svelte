@@ -5,6 +5,8 @@
 	import FuelRangeEditor from '#lib/components/FuelRangeEditor.svelte';
 	import OfflineMapToggle from '#lib/components/OfflineMapToggle.svelte';
 	import ThemeSelector from '#lib/components/ThemeSelector.svelte';
+	import AppUpdate from '#lib/components/AppUpdate.svelte';
+	import { installedBuild } from '#lib/utils/platform.js';
 	import { vibrate } from '#lib/utils/haptics.js';
 	import backgroundImg from '#lib/assets/background-trackride.webp';
 	import '#lib/styles/profile-mobile.css';
@@ -104,6 +106,15 @@
 				</button>
 			</div>
 		{:else}
+			{#if installedBuild !== null}
+				<section class="profile-section">
+					<div class="profile-section-heading">
+						<h3>Sobre o app</h3>
+						<p>Baixe a versão mais nova sem sair do TrackRide</p>
+					</div>
+					<AppUpdate />
+				</section>
+			{/if}
 			<section class="profile-section">
 				<div class="profile-section-heading">
 					<h3>Conta</h3>
