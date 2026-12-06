@@ -141,31 +141,35 @@
 		route.mapRef?.setNavigating(tracking.active);
 	});
 
+	function riderPosition(): { current: LatLng; prev?: LatLng } | null {
+		const current = tracking.snappedPosition ?? tracking.currentPosition;
+		if (!current) return null;
+		const path = tracking.displayPath;
+		const last = path[path.length - 1];
+		const sameAsLast = last && last[0] === current[0] && last[1] === current[1];
+		return { current, prev: sameAsLast ? path[path.length - 2] : last };
+	}
+
+	function followRider(position: { current: LatLng; prev?: LatLng }) {
+		const { current, prev } = position;
+		const bearing = prev ? navigationBearing(current, prev) : routeAheadBearing(current);
+		route.mapRef?.followPosition(current, prev, bearing, tracking.speedKmh);
+	}
+
 	$effect(() => {
-		if (tracking.active && tracking.displayPath.length >= 2) {
-			route.mapRef?.drawTrackedPath(tracking.displayPath);
-			const path = tracking.displayPath;
-			const current = path[path.length - 1];
-			const prev = path[path.length - 2];
-			if (!following) {
-				route.mapRef?.updateUserPosition(current, navigationBearing(current, prev));
-				return;
-			}
-			route.mapRef?.followPosition(
-				current,
-				prev,
-				navigationBearing(current, prev),
-				tracking.speedKmh
-			);
-		} else if (tracking.active && following && tracking.currentPosition) {
-			const current = tracking.snappedPosition ?? tracking.currentPosition;
-			route.mapRef?.followPosition(
-				current,
-				undefined,
-				routeAheadBearing(current),
-				tracking.speedKmh
-			);
+		if (!tracking.active) return;
+		if (tracking.displayPath.length >= 2) route.mapRef?.drawTrackedPath(tracking.displayPath);
+		const position = riderPosition();
+		if (!position) return;
+		if (following) {
+			followRider(position);
+			return;
 		}
+		const { current, prev } = position;
+		route.mapRef?.updateUserPosition(
+			current,
+			prev ? navigationBearing(current, prev) : routeAheadBearing(current)
+		);
 	});
 
 	$effect(() => {
@@ -188,25 +192,8 @@
 	function recenterOnPosition() {
 		if (tracking.active) {
 			following = true;
-			const path = tracking.displayPath;
-			if (path.length >= 2) {
-				const current = path[path.length - 1];
-				const prev = path[path.length - 2];
-				route.mapRef?.followPosition(
-					current,
-					prev,
-					navigationBearing(current, prev),
-					tracking.speedKmh
-				);
-			} else if (tracking.currentPosition) {
-				const current = tracking.snappedPosition ?? tracking.currentPosition;
-				route.mapRef?.followPosition(
-					current,
-					undefined,
-					routeAheadBearing(current),
-					tracking.speedKmh
-				);
-			}
+			const position = riderPosition();
+			if (position) followRider(position);
 			return;
 		}
 		route.mapRef?.zoomStreet();
@@ -230,8 +217,25 @@
 		historyOpen = false;
 	}
 
+	const OFFLINE_REROUTE_NOTICE_MS = 2 * 60 * 1000;
+	let offlineRerouteNoticeAt = 0;
+
+	function warnOffRouteOffline() {
+		const now = Date.now();
+		if (now - offlineRerouteNoticeAt < OFFLINE_REROUTE_NOTICE_MS) return;
+		offlineRerouteNoticeAt = now;
+		toaster.warning({
+			title: 'Fora da rota',
+			description: 'Sem conexão para recalcular. Siga em direção ao trajeto planejado.'
+		});
+	}
+
 	async function handleReroute(position: LatLng, bearingDeg: number | null) {
 		if (!route.mapRef || !route.destCoords) return;
+		if (!connectivity.online || !navigator.onLine) {
+			warnOffRouteOffline();
+			return;
+		}
 		toaster.info({ title: 'Recalculando rota', description: 'Você saiu do trajeto planejado.' });
 		const planned = tracking.plannedRoute.length >= 2 ? tracking.plannedRoute : route.routeCoords;
 		const riderIndex = closestRouteIndex(planned, position);
@@ -245,19 +249,14 @@
 			true,
 			bearingDeg
 		);
-		if (routeData) {
-			tracking.updatePlannedRoute(routeData.coords);
-		} else {
-			toaster.warning({
-				title: 'Fora da rota',
-				description: 'Sem conexão para recalcular. Siga em direção ao trajeto planejado.'
-			});
-		}
+		if (routeData) tracking.updatePlannedRoute(routeData.coords);
+		else warnOffRouteOffline();
 	}
 
 	function beginTracking() {
 		vibrateHeavy();
 		following = true;
+		offlineRerouteNoticeAt = 0;
 		route.lockSelectedRoute();
 		tracking.start({
 			plannedRoute: route.routeCoords,

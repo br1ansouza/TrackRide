@@ -53,7 +53,16 @@ let watchId: string | number | null = null;
 let bgWatcherId: string | null = null;
 let backgroundWebWatchId: number | null = null;
 let backgroundFallbackId: string | null = null;
+let backgroundAssistId: string | null = null;
 let backgroundGeneration = 0;
+
+const NATIVE_WATCH_OPTIONS = {
+	enableHighAccuracy: true,
+	timeout: 30000,
+	interval: 1000,
+	minimumUpdateInterval: 1000,
+	enableLocationFallback: true
+};
 
 const LAST_POSITION_KEY = 'trackride:last-position';
 const LAST_POSITION_MAX_AGE_MS = 30 * 60 * 1000;
@@ -145,7 +154,7 @@ export async function watchPosition(callbacks: GeoCallbacks): Promise<void> {
 	if (isNative) {
 		try {
 			const { Geolocation } = await import('@capacitor/geolocation');
-			watchId = await Geolocation.watchPosition({ enableHighAccuracy: true }, (pos, err) => {
+			watchId = await Geolocation.watchPosition(NATIVE_WATCH_OPTIONS, (pos, err) => {
 				if (err || !pos) return;
 				const fix = toFix(pos);
 				savePosition(fix.coords);
@@ -233,13 +242,17 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 				callbacks.onPosition(fix);
 			}
 		);
-		if (generation !== backgroundGeneration) await bg.removeWatcher({ id });
-		else bgWatcherId = id;
+		if (generation !== backgroundGeneration) {
+			await bg.removeWatcher({ id });
+			return;
+		}
+		bgWatcherId = id;
+		await startAssistWatch(generation, callbacks);
 	} catch {
 		if (generation !== backgroundGeneration) return;
 		try {
 			const { Geolocation } = await import('@capacitor/geolocation');
-			const id = await Geolocation.watchPosition({ enableHighAccuracy: true }, (pos, err) => {
+			const id = await Geolocation.watchPosition(NATIVE_WATCH_OPTIONS, (pos, err) => {
 				if (generation !== backgroundGeneration) return;
 				if (err || !pos) {
 					callbacks.onError('Não foi possível rastrear sua localização.');
@@ -257,12 +270,28 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 	}
 }
 
+async function startAssistWatch(generation: number, callbacks: GeoCallbacks): Promise<void> {
+	try {
+		const { Geolocation } = await import('@capacitor/geolocation');
+		const id = await Geolocation.watchPosition(NATIVE_WATCH_OPTIONS, (pos, err) => {
+			if (generation !== backgroundGeneration || err || !pos) return;
+			const fix = toFix(pos);
+			savePosition(fix.coords);
+			callbacks.onPosition(fix);
+		});
+		if (generation !== backgroundGeneration) await Geolocation.clearWatch({ id });
+		else backgroundAssistId = id;
+	} catch {}
+}
+
 export async function stopBackgroundWatch(): Promise<void> {
 	++backgroundGeneration;
 	const id = bgWatcherId;
 	const fallbackId = backgroundFallbackId;
+	const assistId = backgroundAssistId;
 	bgWatcherId = null;
 	backgroundFallbackId = null;
+	backgroundAssistId = null;
 	if (backgroundWebWatchId !== null) {
 		navigator.geolocation.clearWatch(backgroundWebWatchId);
 		backgroundWebWatchId = null;
@@ -273,10 +302,11 @@ export async function stopBackgroundWatch(): Promise<void> {
 			await bg.removeWatcher({ id });
 		} catch {}
 	}
-	if (fallbackId !== null) {
+	for (const watchId of [fallbackId, assistId]) {
+		if (watchId === null) continue;
 		try {
 			const { Geolocation } = await import('@capacitor/geolocation');
-			await Geolocation.clearWatch({ id: fallbackId });
+			await Geolocation.clearWatch({ id: watchId });
 		} catch {}
 	}
 }
