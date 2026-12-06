@@ -4,7 +4,13 @@
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 	import type { RouteStopEntry } from '#lib/types/routeStop.js';
-	import { cssVar } from '#lib/utils/color.js';
+	import type { ThemeMode } from '#lib/stores/theme.svelte.js';
+	import {
+		conditionsColor,
+		lineColor,
+		withOverlays,
+		type ConditionKind
+	} from '#lib/utils/mapTheme.js';
 	import { safeTop } from '#lib/utils/safeArea.js';
 	import {
 		toLngLat,
@@ -26,8 +32,13 @@
 
 	let {
 		controlsVisible = true,
+		theme = 'dark',
 		onAlternativeSelect
-	}: { controlsVisible?: boolean; onAlternativeSelect?: (routeIndex: number) => void } = $props();
+	}: {
+		controlsVisible?: boolean;
+		theme?: ThemeMode;
+		onAlternativeSelect?: (routeIndex: number) => void;
+	} = $props();
 
 	let mapContainer: HTMLDivElement;
 	let map = $state<maplibregl.Map | null>(null);
@@ -61,6 +72,8 @@
 	let drawnRouteCoords: LatLng[] = [];
 	let routeAlternatives: MapRouteAlternatives | null = null;
 	let drawVersion = 0;
+	let appliedTheme: ThemeMode = 'dark';
+	let themeVersion = 0;
 
 	function widthByZoom(
 		near: number,
@@ -112,8 +125,9 @@
 		let cleanup: (() => void) | null = null;
 
 		(async () => {
-			const style = await prepareMapStyle();
+			const { style, mode } = await prepareMapStyle(theme);
 			if (disposed) return;
+			appliedTheme = mode;
 
 			const lastPos = getLastPosition();
 			map = new maplibregl.Map({
@@ -180,9 +194,38 @@
 		};
 	});
 
+	async function applyTheme(mode: ThemeMode) {
+		await mapReady;
+		if (!map || mode === appliedTheme) return;
+		const version = ++themeVersion;
+		const prepared = await prepareMapStyle(mode);
+		if (!map || version !== themeVersion) return;
+		if (prepared.mode !== mode) {
+			toaster.warning({
+				title: 'Mapa claro indisponível',
+				description: 'Conecte-se à internet uma vez para baixar o mapa claro.'
+			});
+			return;
+		}
+		appliedTheme = mode;
+		const scope = map.getContainer();
+		map.setStyle(prepared.style, {
+			transformStyle: (previous, next) => withOverlays(previous, next, mode, scope)
+		});
+		map.once('styledata', () => {
+			if (map) registerRoadPoiIcons(map);
+		});
+	}
+
+	$effect(() => {
+		void applyTheme(theme);
+	});
+
 	function addEmptySources() {
 		if (!map) return;
-		routeAlternatives?.addLayers();
+		const scope = map.getContainer();
+		const color = (layerId: string) => lineColor(layerId, appliedTheme, scope);
+		routeAlternatives?.addLayers(appliedTheme);
 		map.addSource('route', { type: 'geojson', data: emptyLine() });
 		map.addLayer({
 			id: 'route-casing',
@@ -190,7 +233,7 @@
 			source: 'route',
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-surface-950'),
+				'line-color': color('route-casing'),
 				'line-width': widthByZoom(6, 15, 24),
 				'line-opacity': 0.85
 			}
@@ -201,7 +244,7 @@
 			source: 'route',
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-ride-route-300'),
+				'line-color': color('route-line'),
 				'line-width': widthByZoom(4, 10, 17),
 				'line-opacity': 0.95
 			}
@@ -216,7 +259,7 @@
 			source: 'conditions',
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': ['get', 'color'],
+				'line-color': conditionsColor(appliedTheme, scope),
 				'line-width': widthByZoom(5, 11, 18),
 				'line-opacity': ['get', 'opacity']
 			}
@@ -228,7 +271,7 @@
 			source: 'approach',
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-ride-location-300'),
+				'line-color': color('approach-line'),
 				'line-width': widthByZoom(3, 7, 11),
 				'line-opacity': 0.8,
 				'line-dasharray': [2, 3]
@@ -259,7 +302,7 @@
 			source: 'tracked',
 			layout: LINE_LAYOUT,
 			paint: {
-				'line-color': cssVar('--color-ride-safe-500'),
+				'line-color': color('tracked-line'),
 				'line-width': widthByZoom(3, 6, 9),
 				'line-opacity': 0.95
 			}
@@ -390,20 +433,18 @@
 			const weatherAlerts = alerts.filter((a) => a.type !== 'night');
 			const isNight = alerts.some((a) => a.type === 'night');
 			if (weatherAlerts.length > 0) {
-				const color = cssVar(
-					weatherAlerts.some((a) => a.severity === 'danger')
-						? '--color-ride-danger-300'
-						: '--color-ride-alert-300'
-				);
+				const kind: ConditionKind = weatherAlerts.some((a) => a.severity === 'danger')
+					? 'danger'
+					: 'alert';
 				features.push({
 					type: 'Feature',
-					properties: { color, opacity: 0.9 },
+					properties: { kind, opacity: 0.9 },
 					geometry: { type: 'LineString', coordinates: toLineCoords(segment) }
 				});
 			} else if (isNight) {
 				features.push({
 					type: 'Feature',
-					properties: { color: cssVar('--color-ride-route-300'), opacity: 0.5 },
+					properties: { kind: 'night' satisfies ConditionKind, opacity: 0.5 },
 					geometry: { type: 'LineString', coordinates: toLineCoords(segment) }
 				});
 			}
@@ -549,7 +590,7 @@
 <div class="relative h-full w-full">
 	<div
 		bind:this={mapContainer}
-		class="h-full w-full rounded-lg"
+		class="theme-fixed-dark h-full w-full rounded-lg"
 		class:hide-controls={!controlsVisible}
 		style="min-height: 100%;"
 	></div>

@@ -178,7 +178,7 @@
 						<Icon size={14} color={alertColor(pa.severity)} />
 					</Tooltip.Trigger>
 					<Tooltip.Positioner class="z-[1100]" style="z-index: 1100;">
-						<Tooltip.Content class="rounded bg-surface-900 px-2 py-1 text-xs text-white shadow-lg">
+						<Tooltip.Content class="rounded bg-surface-900 px-2 py-1 text-xs text-ink shadow-lg">
 							{pa.message}
 						</Tooltip.Content>
 					</Tooltip.Positioner>
@@ -197,7 +197,7 @@
 		: ''}
 >
 	<div class="flex items-center justify-between">
-		<h2 class="text-lg font-semibold text-white">Clima na rota</h2>
+		<h2 class="text-lg font-semibold text-ink">Clima na rota</h2>
 		{#if points.length > 2}
 			<button
 				type="button"
@@ -217,7 +217,7 @@
 		<button
 			type="button"
 			onclick={onClear}
-			class="self-center px-3 py-2 text-xs font-medium text-surface-300 underline decoration-surface-500 underline-offset-4 hover:text-white"
+			class="self-center px-3 py-2 text-xs font-medium text-surface-300 underline decoration-surface-500 underline-offset-4 hover:text-ink"
 		>
 			Limpar rota
 		</button>
@@ -276,7 +276,7 @@
 					<Navigation size={20} style="color: var(--color-ride-location-300);" />
 				</div>
 				<div class="flex flex-1 flex-col gap-0.5">
-					<span class="text-sm font-medium text-white">Caminho até a rota</span>
+					<span class="text-sm font-medium text-ink">Caminho até a rota</span>
 					<div class="flex gap-3 text-xs text-surface-400">
 						<span class="flex items-center gap-1">
 							<Route size={11} />
@@ -342,7 +342,7 @@
 								<StopIcon size={20} style="color: var({sc.fg});" />
 							</div>
 							<div class="flex flex-1 flex-col gap-0.5">
-								<span class="text-sm font-medium text-white">{point.locationName}</span>
+								<span class="text-sm font-medium text-ink">{point.locationName}</span>
 								{#if point.distanceKm > 0}
 									<div class="flex gap-3 text-xs text-surface-400">
 										<span class="flex items-center gap-1">
@@ -371,7 +371,7 @@
 							/>
 							<div class="flex flex-1 flex-col">
 								<div class="flex items-center gap-2">
-									<span class="text-sm font-bold text-white">{point.temp}°C</span>
+									<span class="text-sm font-bold text-ink">{point.temp}°C</span>
 									<span class="text-xs capitalize text-surface-300">{point.description}</span>
 								</div>
 								{#if point.locationName}
@@ -411,7 +411,7 @@
 									class="h-12 w-12"
 								/>
 								<div>
-									<p class="text-lg font-bold text-white">{point.temp}°C</p>
+									<p class="text-lg font-bold text-ink">{point.temp}°C</p>
 									<p class="text-xs capitalize text-surface-300">{point.description}</p>
 								</div>
 							</div>
@@ -458,7 +458,7 @@
 					{/if}
 				</div>
 				<div class="flex flex-col">
-					<span class="text-sm font-semibold text-white">
+					<span class="text-sm font-semibold text-ink">
 						{saving ? 'Salvando rota…' : editing ? 'Atualizar rota' : 'Salvar no histórico'}
 					</span>
 					<span class="text-xs text-surface-400">Acesse depois no seu perfil</span>
@@ -491,7 +491,7 @@
 					{/if}
 				</div>
 				<div class="flex flex-col">
-					<span class="text-sm font-semibold text-white">
+					<span class="text-sm font-semibold text-ink">
 						{downloadingTiles
 							? `Baixando mapa… ${tileProgress}%`
 							: tilesDownloaded

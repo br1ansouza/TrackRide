@@ -1,0 +1,120 @@
+html[data-mode='dark'] {
+	color-scheme: dark;
+}
+
+html[data-mode='light'] {
+	color-scheme: light;
+	--color-ink: oklch(0.16 0 0);
+	--color-surface-50: oklch(0.16 0 0);
+	--color-surface-100: oklch(0.22 0 0);
+	--color-surface-200: oklch(0.29 0 0);
+	--color-surface-300: oklch(0.36 0 0);
+	--color-surface-400: oklch(0.45 0 0);
+	--color-surface-500: oklch(0.56 0 0);
+	--color-surface-600: oklch(0.86 0 0);
+	--color-surface-700: oklch(0.925 0 0);
+	--color-surface-800: oklch(0.955 0 0);
+	--color-surface-900: oklch(0.995 0 0);
+	--color-surface-950: oklch(0.94 0 0);
+	--color-ride-route-50: color-mix(in oklch, var(--color-primary-900) 70%, black);
+	--color-ride-route-100: var(--color-primary-900);
+	--color-ride-route-300: color-mix(
+		in oklch,
+		var(--color-primary-700) 55%,
+		var(--color-primary-900)
+	);
+	--color-ride-route-700: var(--color-primary-300);
+	--color-ride-route-900: var(--color-primary-100);
+	--color-ride-weather-50: color-mix(in oklch, var(--color-tertiary-900) 70%, black);
+	--color-ride-weather-100: var(--color-tertiary-900);
+	--color-ride-weather-300: color-mix(
+		in oklch,
+		var(--color-tertiary-700) 55%,
+		var(--color-tertiary-900)
+	);
+	--color-ride-weather-700: var(--color-tertiary-300);
+	--color-ride-weather-900: var(--color-tertiary-100);
+	--color-ride-alert-50: color-mix(in oklch, var(--color-warning-900) 70%, black);
+	--color-ride-alert-100: var(--color-warning-900);
+	--color-ride-alert-300: color-mix(
+		in oklch,
+		var(--color-warning-700) 55%,
+		var(--color-warning-900)
+	);
+	--color-ride-alert-700: var(--color-warning-300);
+	--color-ride-alert-900: var(--color-warning-100);
+	--color-ride-danger-50: color-mix(in oklch, var(--color-error-900) 70%, black);
+	--color-ride-danger-100: var(--color-error-900);
+	--color-ride-danger-300: color-mix(in oklch, var(--color-error-700) 55%, var(--color-error-900));
+	--color-ride-danger-700: var(--color-error-300);
+	--color-ride-danger-900: var(--color-error-100);
+	--color-ride-safe-50: color-mix(in oklch, var(--color-success-900) 70%, black);
+	--color-ride-safe-100: var(--color-success-900);
+	--color-ride-safe-300: color-mix(
+		in oklch,
+		var(--color-success-700) 55%,
+		var(--color-success-900)
+	);
+	--color-ride-safe-700: var(--color-success-300);
+	--color-ride-safe-900: var(--color-success-100);
+	--color-ride-location-50: color-mix(in oklch, var(--color-secondary-900) 70%, black);
+	--color-ride-location-100: var(--color-secondary-900);
+	--color-ride-location-300: color-mix(
+		in oklch,
+		var(--color-secondary-700) 55%,
+		var(--color-secondary-900)
+	);
+	--color-ride-location-700: var(--color-secondary-300);
+	--color-ride-location-900: var(--color-secondary-100);
+}
+
+html[data-mode='light'] .theme-fixed-dark {
+	color-scheme: dark;
+	--color-ink: #ffffff;
+	--color-surface-50: oklch(0.99 0 0);
+	--color-surface-100: oklch(0.91 0 0);
+	--color-surface-200: oklch(0.81 0 0);
+	--color-surface-300: oklch(0.72 0 0);
+	--color-surface-400: oklch(0.62 0 0);
+	--color-surface-500: oklch(0.51 0 0);
+	--color-surface-600: oklch(0.45 0 0);
+	--color-surface-700: oklch(0.39 0 0);
+	--color-surface-800: oklch(0.32 0 0);
+	--color-surface-900: oklch(0.25 0 0);
+	--color-surface-950: oklch(0.18 0 0);
+	--color-ride-route-50: var(--color-primary-50);
+	--color-ride-route-100: var(--color-primary-100);
+	--color-ride-route-300: var(--color-primary-300);
+	--color-ride-route-700: var(--color-primary-700);
+	--color-ride-route-900: var(--color-primary-900);
+	--color-ride-weather-50: var(--color-tertiary-50);
+	--color-ride-weather-100: var(--color-tertiary-100);
+	--color-ride-weather-300: var(--color-tertiary-300);
+	--color-ride-weather-700: var(--color-tertiary-700);
+	--color-ride-weather-900: var(--color-tertiary-900);
+	--color-ride-alert-50: var(--color-warning-50);
+	--color-ride-alert-100: var(--color-warning-100);
+	--color-ride-alert-300: var(--color-warning-300);
+	--color-ride-alert-700: var(--color-warning-700);
+	--color-ride-alert-900: var(--color-warning-900);
+	--color-ride-danger-50: var(--color-error-50);
+	--color-ride-danger-100: var(--color-error-100);
+	--color-ride-danger-300: var(--color-error-300);
+	--color-ride-danger-700: var(--color-error-700);
+	--color-ride-danger-900: var(--color-error-900);
+	--color-ride-safe-50: var(--color-success-50);
+	--color-ride-safe-100: var(--color-success-100);
+	--color-ride-safe-300: var(--color-success-300);
+	--color-ride-safe-700: var(--color-success-700);
+	--color-ride-safe-900: var(--color-success-900);
+	--color-ride-location-50: var(--color-secondary-50);
+	--color-ride-location-100: var(--color-secondary-100);
+	--color-ride-location-300: var(--color-secondary-300);
+	--color-ride-location-700: var(--color-secondary-700);
+	--color-ride-location-900: var(--color-secondary-900);
+}
+
+html[data-mode='light'] .auth-input,
+html[data-mode='light'] .legal-input {
+	border-color: var(--color-surface-600);
+}

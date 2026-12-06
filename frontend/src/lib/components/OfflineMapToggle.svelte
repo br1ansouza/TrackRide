@@ -23,7 +23,7 @@
 		<div class="flex items-center gap-3">
 			<HardDriveDownload size={18} class="shrink-0 text-surface-300" />
 			<div class="flex flex-col text-left">
-				<span class="text-sm text-white">Baixar mapa automaticamente</span>
+				<span class="text-sm text-ink">Baixar mapa automaticamente</span>
 				<span class="text-xs text-surface-400">
 					{settings.autoOfflineMaps
 						? 'Toda rota buscada salva o mapa no aparelho'

@@ -75,7 +75,7 @@
 					<Icon size={18} style="color: var({active ? pref.color : '--color-surface-400'});" />
 					<span
 						class="text-[11px] font-medium leading-none {active
-							? 'text-white'
+							? 'text-ink'
 							: 'text-surface-400'}">{pref.label}</span
 					>
 				</button>

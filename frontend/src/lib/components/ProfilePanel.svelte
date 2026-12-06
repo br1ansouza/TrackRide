@@ -4,6 +4,7 @@
 	import PreferenceSelector from '#lib/components/PreferenceSelector.svelte';
 	import FuelRangeEditor from '#lib/components/FuelRangeEditor.svelte';
 	import OfflineMapToggle from '#lib/components/OfflineMapToggle.svelte';
+	import ThemeSelector from '#lib/components/ThemeSelector.svelte';
 	import { vibrate } from '#lib/utils/haptics.js';
 	import backgroundImg from '#lib/assets/background-trackride.webp';
 	import '#lib/styles/profile-mobile.css';
@@ -47,6 +48,7 @@
 				<PreferenceSelector {user} {onUserUpdate} />
 				<FuelRangeEditor {user} {onUserUpdate} />
 				<OfflineMapToggle />
+				<ThemeSelector />
 			</div>
 		{:else}
 			<section class="profile-section">
@@ -60,6 +62,15 @@
 					<OfflineMapToggle />
 				</div>
 			</section>
+			<section class="profile-section">
+				<div class="profile-section-heading">
+					<h3>Aparência</h3>
+					<p>Use o tema claro para enxergar melhor durante o dia</p>
+				</div>
+				<div class="profile-settings profile-appearance">
+					<ThemeSelector />
+				</div>
+			</section>
 		{/if}
 
 		{#if compact}<hr class="border-surface-700" />{/if}
@@ -70,7 +81,7 @@
 				onclick={onViewAllRoutes}
 				class="flex items-center justify-between rounded-lg bg-surface-700 p-3"
 			>
-				<span class="text-sm text-white">Histórico de viagens</span>
+				<span class="text-sm text-ink">Histórico de viagens</span>
 				<ChevronRight size={16} class="text-surface-500" />
 			</button>
 			<div class="profile-legal-links">
@@ -100,9 +111,9 @@
 				<div class="profile-actions">
 					<button type="button" onclick={onViewAllRoutes} class="profile-action">
 						<span class="profile-action-icon"><History size={18} /></span>
-						<span class="profile-action-copy"
-							><strong>Histórico de viagens</strong><small>Reveja suas rotas salvas</small></span
-						>
+						<span class="profile-action-copy">
+							<strong>Histórico de viagens</strong><small>Reveja suas rotas salvas</small>
+						</span>
 						<ChevronRight size={17} class="text-surface-500" />
 					</button>
 					<button
@@ -114,9 +125,9 @@
 						class="profile-action profile-logout"
 					>
 						<span class="profile-action-icon"><LogOut size={18} /></span>
-						<span class="profile-action-copy"
-							><strong>Sair da conta</strong><small>Encerrar sessão neste dispositivo</small></span
-						>
+						<span class="profile-action-copy">
+							<strong>Sair da conta</strong><small>Encerrar sessão neste dispositivo</small>
+						</span>
 					</button>
 				</div>
 				<div class="profile-legal-links">

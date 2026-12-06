@@ -70,7 +70,7 @@
 					type="button"
 					onclick={() => nudge(-RANGE_STEP)}
 					disabled={saving}
-					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-800 text-surface-300 transition-colors hover:text-white active:bg-surface-600"
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-800 text-surface-300 transition-colors hover:text-ink active:bg-surface-600"
 				>
 					<Minus size={18} />
 				</button>
@@ -81,7 +81,7 @@
 						min={RANGE_MIN}
 						max={RANGE_MAX}
 						disabled={saving}
-						class="w-24 bg-transparent text-center text-4xl font-bold text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+						class="w-24 bg-transparent text-center text-4xl font-bold text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 					/>
 					<span class="text-sm font-medium text-surface-400">km</span>
 				</div>
@@ -89,7 +89,7 @@
 					type="button"
 					onclick={() => nudge(RANGE_STEP)}
 					disabled={saving}
-					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-800 text-surface-300 transition-colors hover:text-white active:bg-surface-600"
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-800 text-surface-300 transition-colors hover:text-ink active:bg-surface-600"
 				>
 					<Plus size={18} />
 				</button>
@@ -131,10 +131,10 @@
 			</div>
 			<div class="flex flex-1 flex-col gap-0.5">
 				{#if user.fuel_range_km}
-					<span class="text-sm font-semibold text-white">{user.fuel_range_km} km</span>
+					<span class="text-sm font-semibold text-ink">{user.fuel_range_km} km</span>
 					<span class="text-xs text-surface-400">com um tanque cheio</span>
 				{:else}
-					<span class="text-sm font-medium text-white">Definir autonomia</span>
+					<span class="text-sm font-medium text-ink">Definir autonomia</span>
 					<span class="text-xs text-surface-400">para sugerir paradas em postos</span>
 				{/if}
 			</div>

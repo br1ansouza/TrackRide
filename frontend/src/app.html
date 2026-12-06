@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="cerberus">
+<html lang="pt-BR" data-theme="cerberus" data-mode="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,6 +8,15 @@
 		<meta name="mobile-web-app-capable" content="yes" />
 		<link rel="manifest" href="/manifest.json" />
 		<link rel="apple-touch-icon" href="/icon-192.png" />
+		<script>
+			try {
+				var preference = localStorage.getItem('trackride:theme');
+				var light =
+					preference === 'light' ||
+					(preference === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+				document.documentElement.dataset.mode = light ? 'light' : 'dark';
+			} catch (error) {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

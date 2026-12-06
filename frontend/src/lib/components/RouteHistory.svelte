@@ -136,7 +136,7 @@
 					: ''}"
 			>
 				<div class="flex flex-1 flex-col gap-1">
-					<div class="flex flex-col text-sm font-medium text-white">
+					<div class="flex flex-col text-sm font-medium text-ink">
 						<span>{route.origin_name}</span>
 						<span
 							class="flex items-center gap-1 text-xs text-surface-400"
@@ -201,7 +201,7 @@
 							e.stopPropagation();
 							onViewSummary(route);
 						}}
-						class="text-surface-300 hover:text-white"
+						class="text-surface-300 hover:text-ink"
 						title="Ver resumo da viagem"
 						aria-label="Ver resumo da viagem"
 					>
@@ -241,7 +241,7 @@
 				type="button"
 				disabled={loading}
 				onclick={() => loadRoutes(true)}
-				class="rounded-lg py-3 text-sm text-white"
+				class="rounded-lg py-3 text-sm text-ink"
 			>
 				{loading ? 'Carregando…' : 'Carregar mais viagens'}
 			</button>

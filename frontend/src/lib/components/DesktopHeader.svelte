@@ -29,7 +29,7 @@
 </script>
 
 <header class="flex items-center gap-4 bg-surface-900 p-4">
-	<h1 class="text-xl font-bold text-white">TrackRide</h1>
+	<h1 class="text-xl font-bold text-ink">TrackRide</h1>
 	<div class="flex flex-1 items-center gap-2">
 		<SearchInput placeholder="Origem" showMyLocation onselect={onOriginSelect} />
 		<SearchInput placeholder="Destino" onselect={onDestSelect} />
@@ -59,7 +59,7 @@
 							{user.name.charAt(0).toUpperCase()}
 						</div>
 						<div>
-							<p class="text-sm font-semibold text-white">{user.name}</p>
+							<p class="text-sm font-semibold text-ink">{user.name}</p>
 							<p class="text-xs text-surface-400">{user.email}</p>
 						</div>
 					</div>

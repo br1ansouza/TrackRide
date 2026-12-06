@@ -5,8 +5,10 @@ import { cssVar } from '#lib/utils/color.js';
 const SIZE = 64;
 const PIXEL_RATIO = 2;
 
+let toneScope: Element | null = null;
+
 function tone(variable: string, fallback: string): string {
-	return cssVar(variable) || fallback;
+	return cssVar(variable, toneScope ?? document.documentElement) || fallback;
 }
 
 function canvas(draw: (context: CanvasRenderingContext2D) => void): ImageData {
@@ -129,6 +131,7 @@ function speedBump(): ImageData {
 }
 
 export function registerRoadPoiIcons(map: maplibregl.Map): void {
+	toneScope = map.getContainer();
 	const icons: [RoadPoiKind, ImageData][] = [
 		['traffic_signals', trafficSignal()],
 		['speed_camera', speedCamera()],
