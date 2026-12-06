@@ -41,6 +41,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Set app version
+        run: |
+          echo "VITE_APP_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VITE_APP_VERSION_NAME=0.3.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
       - name: Build standalone bundle
         env:
           VITE_STANDALONE: '1'
@@ -81,6 +86,26 @@ jobs:
           test -n "$apksigner"
           "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk
 
+      - name: Write version manifest
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          aapt2=$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)
+          test -n "$aapt2"
+          badging=$("$aapt2" dump badging "$apk" | grep -m1 '^package:')
+          version_code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
+          version_name=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+          test "$version_code" = "$VITE_APP_BUILD"
+          test "$version_name" = "$VITE_APP_VERSION_NAME"
+          jq -n \
+            --argjson versionCode "$version_code" \
+            --arg versionName "$version_name" \
+            --arg commit "$GITHUB_SHA" \
+            --arg publishedAt "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+            --arg sha256 "$(sha256sum "$apk" | cut -d' ' -f1)" \
+            '{versionCode: $versionCode, versionName: $versionName, commit: $commit, publishedAt: $publishedAt, sha256: $sha256}' \
+            > version.json
+          cat version.json
+
       - name: Publish rolling release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -104,3 +129,4 @@ jobs:
               --title "$title" \
               --notes "$notes"
           fi
+          gh release upload apk-latest version.json --clobber
