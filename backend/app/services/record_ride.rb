@@ -15,10 +15,7 @@ class RecordRide
       route = user.routes.create!(attributes)
       if route.completed? && completed_route_id.present?
         source = Route.publicly_visible.find_by(id: completed_route_id)
-        if source
-          source.increment!(:times_completed)
-          RouteCompletion.create!(user: user, route: source)
-        end
+        RouteCompletion.record(user: user, route: source) if source
       end
       route
     end

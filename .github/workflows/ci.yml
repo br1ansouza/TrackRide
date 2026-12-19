@@ -188,4 +188,4 @@ jobs:
           working-directory: backend
           bundler-cache: true
       - run: bin/rails db:create db:migrate
-      - run: bin/rails test test/record_ride_test.rb
+      - run: bin/rails test $(ls test/*_test.rb | grep -v jwt_service_test)
