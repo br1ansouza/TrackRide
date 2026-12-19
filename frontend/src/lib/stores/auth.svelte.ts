@@ -77,7 +77,11 @@ export function useAuth() {
 			goto('/login?conta_excluida=1');
 		},
 		async logout() {
-			await claimLegacyPendingRides();
+			try {
+				await claimLegacyPendingRides();
+			} catch (error) {
+				console.error('Falha ao vincular percursos pendentes antes de sair:', error);
+			}
 			clearToken();
 			clearCachedUser();
 			await clearOfflineUserData(true);

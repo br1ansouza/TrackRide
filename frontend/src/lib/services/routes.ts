@@ -1,4 +1,5 @@
-import { request, isTemporaryError, ApiError } from './api';
+import { request, isTemporaryError, ApiError, getToken } from './api';
+import { getCachedUser } from './auth';
 import type { RouteStopEntry, StopType } from '#lib/types/routeStop.js';
 import type { RideStatsPayload } from './rideSummary';
 import { idbGet, idbPut } from '#lib/utils/idb.js';
@@ -36,19 +37,26 @@ interface RoutesResponse {
 	total: number;
 }
 
+interface CachedRoutes {
+	userId: number;
+	data: RoutesResponse;
+}
+
 export async function fetchSavedRoutes(limit = 20, offset = 0): Promise<RoutesResponse> {
+	const token = getToken();
+	const owner = getCachedUser();
 	try {
 		const data = await request<RoutesResponse>(`/routes?limit=${limit}&offset=${offset}&summary=1`);
-		if (offset === 0) {
-			idbPut('cache', 'saved-routes', data).catch((error) =>
-				console.error('Falha ao cachear histórico:', error)
+		if (offset === 0 && owner && getToken() === token) {
+			idbPut('cache', 'saved-routes', { userId: owner.id, data } satisfies CachedRoutes).catch(
+				(error) => console.error('Falha ao cachear histórico:', error)
 			);
 		}
 		return data;
 	} catch (error) {
 		if (isTemporaryError(error) && offset === 0) {
-			const cached = await idbGet<RoutesResponse>('cache', 'saved-routes').catch(() => undefined);
-			if (cached) return cached;
+			const cached = await idbGet<CachedRoutes>('cache', 'saved-routes').catch(() => undefined);
+			if (cached?.data && cached.userId === getCachedUser()?.id) return cached.data;
 		}
 		throw error;
 	}
