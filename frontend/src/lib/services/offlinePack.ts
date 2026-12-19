@@ -4,6 +4,7 @@ import type { RouteStopEntry } from '#lib/types/routeStop.js';
 import { idbGet, idbPut, idbDelete, idbClear, idbGetAll } from '#lib/utils/idb.js';
 
 export interface RoutePack {
+	userId?: number;
 	originLabel: string;
 	destLabel: string;
 	originCoords: LatLng;

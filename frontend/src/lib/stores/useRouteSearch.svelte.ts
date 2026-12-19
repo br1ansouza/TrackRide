@@ -36,6 +36,7 @@ import {
 } from '#lib/services/routeCharacter.js';
 import { findFuelStops } from '#lib/services/fuelStops.js';
 import { savePack, loadPack, WEATHER_TTL_MS } from '#lib/services/offlinePack.js';
+import { getCachedUser } from '#lib/services/auth.js';
 import { closestRouteIndex, haversineM } from '#lib/utils/mapHelpers.js';
 import { getLastPosition } from '#lib/services/geolocation.js';
 import { fetchRoadPois } from '#lib/services/gateway.js';
@@ -184,8 +185,10 @@ export function useRouteSearch() {
 	}
 
 	function persistPack(routeData: RouteData) {
-		if (!originCoords || !destCoords) return;
+		const owner = getCachedUser();
+		if (!originCoords || !destCoords || !owner) return;
 		savePack({
+			userId: owner.id,
 			originLabel,
 			destLabel,
 			originCoords: $state.snapshot(originCoords),
@@ -571,6 +574,7 @@ export function useRouteSearch() {
 		if (!mapRef) return false;
 		const pack = await loadPack();
 		if (!pack) return false;
+		if (pack.userId !== undefined && pack.userId !== getCachedUser()?.id) return false;
 
 		originCoords = pack.originCoords;
 		destCoords = pack.destCoords;
