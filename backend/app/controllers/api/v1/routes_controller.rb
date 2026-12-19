@@ -68,26 +68,14 @@ module Api
       end
 
       def update
-        making_public = ActiveModel::Type::Boolean.new.cast(params[:public])
-        if making_public && !@route.public
-          if @route.distance_km.present?
-            return render json: { error: "Rota muito curta para compartilhar (mínimo 2 km)" }, status: :unprocessable_entity if @route.distance_km < 2
-            return render json: { error: "Rota muito longa para compartilhar (máximo 1.000 km)" }, status: :unprocessable_entity if @route.distance_km > 1000
-          end
-
-          existing = Route.publicly_visible
-            .where.not(id: @route.id)
-            .where("ST_DWithin(origin_coords, ?::geography, 5000) AND ST_DWithin(destination_coords, ?::geography, 5000)", @route.origin_coords, @route.destination_coords)
-            .exists?
-          if existing
-            return render json: { error: "Já existe uma rota pública com esse trajeto" }, status: :conflict
-          end
-        end
+        attributes = route_params
+        blocked = sharing_block(attributes)
+        return render json: { error: blocked[:error] }, status: blocked[:status] if blocked
 
         replacing_stops = params.key?(:route_stops_attributes)
         updated = ActiveRecord::Base.transaction do
           @route.route_stops.destroy_all if replacing_stops
-          @route.update(route_params) || raise(ActiveRecord::Rollback)
+          @route.update(attributes) || raise(ActiveRecord::Rollback)
           true
         end
 
@@ -114,11 +102,8 @@ module Api
       end
 
       def complete
-        ActiveRecord::Base.transaction do
-          @route.increment!(:times_completed)
-          RouteCompletion.create!(user: current_user, route: @route)
-        end
-        render json: { times_completed: @route.times_completed }
+        current_user.with_lock { RouteCompletion.record(user: current_user, route: @route) }
+        render json: { times_completed: @route.reload.times_completed }
       end
 
       private
@@ -144,6 +129,30 @@ module Api
         render json: { error: "Rota não encontrada" }, status: :not_found unless @route
       end
 
+      def sharing_block(attributes)
+        will_be_public = attributes.key?(:public) ? ActiveModel::Type::Boolean.new.cast(attributes[:public]) : @route.public
+        return nil unless will_be_public
+
+        changes_shared_trip = %i[distance_km origin_coords destination_coords].any? { |key| attributes.key?(key) }
+        return nil if @route.public && !changes_shared_trip
+
+        distance_km = attributes.key?(:distance_km) ? attributes[:distance_km].presence&.to_f : @route.distance_km
+        if distance_km.present?
+          return { error: "Rota muito curta para compartilhar (mínimo 2 km)", status: :unprocessable_entity } if distance_km < 2
+          return { error: "Rota muito longa para compartilhar (máximo 1.000 km)", status: :unprocessable_entity } if distance_km > 1000
+        end
+
+        origin = attributes[:origin_coords] || @route.origin_coords
+        destination = attributes[:destination_coords] || @route.destination_coords
+        duplicated = Route.publicly_visible
+          .where.not(id: @route.id)
+          .where("ST_DWithin(origin_coords, ?::geography, 5000) AND ST_DWithin(destination_coords, ?::geography, 5000)", origin, destination)
+          .exists?
+        return { error: "Já existe uma rota pública com esse trajeto", status: :conflict } if duplicated
+
+        nil
+      end
+
       def route_params
         permitted = params.permit(
           :name, :origin_name, :destination_name,
@@ -153,6 +162,11 @@ module Api
         )
 
         permitted.delete(:client_id) unless action_name == "create"
+        permitted.delete(:public) if action_name == "create"
+        permitted[:score] = permitted[:score].to_i.clamp(Route::SCORE_RANGE) if permitted[:score].present?
+        { name: Route::NAME_MAX_LENGTH, origin_name: Route::PLACE_NAME_MAX_LENGTH, destination_name: Route::PLACE_NAME_MAX_LENGTH }.each do |key, max|
+          permitted[key] = permitted[key].to_s.first(max) if permitted[key].present?
+        end
         geo_params = build_geo_params(permitted)
         ride_stats = RideStatsSanitizer.call(params[:ride_stats])
         geo_params[:ride_stats] = ride_stats if ride_stats && action_name == "create"
@@ -175,7 +189,7 @@ module Api
         if permitted[:path_coords].present?
           coords = permitted[:path_coords].map(&:to_f)
           if coords.size >= 4 && coords.size.even?
-            points = coords.each_slice(2).map { |lon, lat| "#{lon} #{lat}" }.join(", ")
+            points = evenly_sampled(coords.each_slice(2).to_a, Route::MAX_PATH_POINTS).map { |lon, lat| "#{lon} #{lat}" }.join(", ")
             result[:path_coords] = "LINESTRING(#{points})"
           end
         end
@@ -183,6 +197,7 @@ module Api
         if permitted[:route_stops_attributes].present?
           result[:route_stops_attributes] = permitted[:route_stops_attributes].map do |stop|
             attrs = stop.except(:position)
+            attrs[:name] = attrs[:name].to_s.first(Route::PLACE_NAME_MAX_LENGTH) if attrs[:name].present?
             if stop[:position].present?
               lon, lat = stop[:position].map(&:to_f)
               attrs[:position] = "POINT(#{lon} #{lat})"
@@ -192,6 +207,13 @@ module Api
         end
 
         result
+      end
+
+      def evenly_sampled(points, max)
+        return points if points.size <= max
+
+        last = points.size - 1
+        Array.new(max) { |index| points[(index * last.to_f / (max - 1)).round] }
       end
 
       def route_response(route, summary: false)
