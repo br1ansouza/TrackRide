@@ -29,7 +29,11 @@ export class TtlCache<T = string> {
 			for (const [k, v] of this.#store) {
 				if (now > v.expiresAt) this.#store.delete(k);
 			}
-			if (this.#store.size >= this.#maxEntries) this.#store.clear();
+			while (this.#store.size >= this.#maxEntries) {
+				const oldest = this.#store.keys().next();
+				if (oldest.done) break;
+				this.#store.delete(oldest.value);
+			}
 		}
 		this.#store.set(key, { value, expiresAt: Date.now() + this.#ttlMs });
 	}

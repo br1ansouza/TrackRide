@@ -98,6 +98,9 @@ jobs:
       - name: Test connection and trip synchronization
         run: node ../scripts/connection-sync.test.mjs
 
+      - name: Test proxy input validation
+        run: node --test ../scripts/proxy-input.test.mjs
+
       - name: Type-check with svelte-check
         run: npm run check
 

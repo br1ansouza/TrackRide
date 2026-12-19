@@ -1,7 +1,10 @@
 import { fetchWithRetry } from '#lib/utils/fetchRetry.js';
 import { routeUrl } from '#lib/services/external/osrm.js';
 import { EXTERNAL_USER_AGENT } from '#lib/services/external/userAgent.js';
+import { validLonLatList } from '#lib/server/coords.js';
 import type { RequestHandler } from './$types';
+
+const MAX_WAYPOINTS = 50;
 
 export const GET: RequestHandler = async ({ url }) => {
 	const coords = url.searchParams.get('coords');
@@ -9,7 +12,12 @@ export const GET: RequestHandler = async ({ url }) => {
 	const destination = url.searchParams.get('destination');
 
 	const waypoints = coords || (origin && destination ? `${origin};${destination}` : null);
-	if (!waypoints) return new Response(JSON.stringify({}), { status: 400 });
+	if (!validLonLatList(waypoints, MAX_WAYPOINTS)) {
+		return new Response(JSON.stringify({}), {
+			status: 400,
+			headers: { 'Content-Type': 'application/json' }
+		});
+	}
 
 	const rawBearings = url.searchParams.get('bearings');
 	const bearings = rawBearings && /^[\d,;]+$/.test(rawBearings) ? rawBearings : undefined;
