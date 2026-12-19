@@ -98,6 +98,9 @@ jobs:
       - name: Test connection and trip synchronization
         run: node ../scripts/connection-sync.test.mjs
 
+      - name: Test proxy input validation
+        run: node --test ../scripts/proxy-input.test.mjs
+
       - name: Type-check with svelte-check
         run: npm run check
 
@@ -188,4 +191,4 @@ jobs:
           working-directory: backend
           bundler-cache: true
       - run: bin/rails db:create db:migrate
-      - run: bin/rails test test/record_ride_test.rb
+      - run: bin/rails test $(ls test/*_test.rb | grep -v jwt_service_test)

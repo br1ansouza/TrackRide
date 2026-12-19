@@ -4,6 +4,12 @@ interface RetryOptions {
 	label?: string;
 }
 
+const RETRYABLE_CLIENT_STATUSES = [408, 425, 429];
+
+function worthRetrying(status: number): boolean {
+	return status >= 500 || RETRYABLE_CLIENT_STATUSES.includes(status);
+}
+
 export async function fetchWithRetry(
 	input: string,
 	init: RequestInit = {},
@@ -19,6 +25,7 @@ export async function fetchWithRetry(
 			});
 			if (response.ok) return response;
 			console.error(`${label} respondeu ${response.status} (tentativa ${attempt + 1})`);
+			if (!worthRetrying(response.status)) return null;
 		} catch (error) {
 			console.error(`${label} falhou (tentativa ${attempt + 1}):`, error);
 		}

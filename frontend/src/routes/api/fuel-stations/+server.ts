@@ -1,4 +1,4 @@
-import { parseLatLon } from '#lib/server/coords.js';
+import { parseLatLon, parseLatLonPath } from '#lib/server/coords.js';
 import {
 	fuelBounds,
 	fuelPathBounds,
@@ -14,6 +14,7 @@ const DEFAULT_RADIUS_M = 10000;
 const MIN_RADIUS_M = 100;
 const MAX_RADIUS_M = 10000;
 const MAX_PATH_POINTS = 80;
+const MAX_PATH_SPAN_DEGREES = 15;
 
 const cache = new TtlCache<string>(24 * 60 * 60 * 1000, 200);
 
@@ -23,34 +24,24 @@ function parseRadius(url: URL): number {
 	return Math.max(MIN_RADIUS_M, Math.min(MAX_RADIUS_M, Math.round(radius)));
 }
 
-function parsePath(url: URL): [number, number][] | null {
-	const raw = url.searchParams.get('path');
-	if (!raw) return null;
-
-	const pairs = raw.split(';', MAX_PATH_POINTS).map((pair) => pair.split(',').map(Number));
-	const valid =
-		pairs.length >= 2 &&
-		pairs.every(
-			([lat, lon]) =>
-				Number.isFinite(lat) &&
-				Number.isFinite(lon) &&
-				lat >= -90 &&
-				lat <= 90 &&
-				lon >= -180 &&
-				lon <= 180
-		);
-	return valid ? (pairs as [number, number][]) : null;
+function spansTooMuch(path: [number, number][]): boolean {
+	const latitudes = path.map(([lat]) => lat);
+	const longitudes = path.map(([, lon]) => lon);
+	return (
+		Math.max(...latitudes) - Math.min(...latitudes) > MAX_PATH_SPAN_DEGREES ||
+		Math.max(...longitudes) - Math.min(...longitudes) > MAX_PATH_SPAN_DEGREES
+	);
 }
 
 export const GET: RequestHandler = async ({ url }) => {
 	const radius = parseRadius(url);
-	const path = parsePath(url);
+	const path = parseLatLonPath(url.searchParams.get('path'), MAX_PATH_POINTS);
 	const point = parseLatLon(url);
 
 	let bounds: string;
-	if (path) {
+	if (path && !spansTooMuch(path)) {
 		bounds = fuelPathBounds(path, radius);
-	} else if (point) {
+	} else if (!path && point) {
 		bounds = fuelBounds(point.lat, point.lon, radius);
 	} else {
 		return new Response(JSON.stringify([]), {

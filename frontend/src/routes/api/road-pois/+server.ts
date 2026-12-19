@@ -1,5 +1,6 @@
 import { roadPoiQuery, shapeRoadPois, queryOverpass } from '#lib/services/external/overpass.js';
 import { TtlCache } from '#lib/utils/ttlCache.js';
+import { parseLatLonPath } from '#lib/server/coords.js';
 import type { RequestHandler } from './$types';
 
 const DEFAULT_RADIUS_M = 25;
@@ -15,27 +16,8 @@ function parseRadius(url: URL): number {
 	return Math.max(MIN_RADIUS_M, Math.min(MAX_RADIUS_M, Math.round(radius)));
 }
 
-function parsePath(url: URL): number[] | null {
-	const raw = url.searchParams.get('path');
-	if (!raw) return null;
-
-	const pairs = raw.split(';', MAX_PATH_POINTS).map((pair) => pair.split(',').map(Number));
-	const valid =
-		pairs.length >= 2 &&
-		pairs.every(
-			([lat, lon]) =>
-				Number.isFinite(lat) &&
-				Number.isFinite(lon) &&
-				lat >= -90 &&
-				lat <= 90 &&
-				lon >= -180 &&
-				lon <= 180
-		);
-	return valid ? pairs.flat() : null;
-}
-
 export const GET: RequestHandler = async ({ url }) => {
-	const path = parsePath(url);
+	const path = parseLatLonPath(url.searchParams.get('path'), MAX_PATH_POINTS)?.flat();
 	if (!path) {
 		return new Response(JSON.stringify([]), {
 			status: 400,
