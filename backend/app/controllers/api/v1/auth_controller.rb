@@ -6,6 +6,8 @@ module Api
 
       rate_limit to: 10, within: 1.minute, only: [ :login, :register ],
         with: -> { render json: { error: "Muitas tentativas. Aguarde um minuto." }, status: :too_many_requests }
+      rate_limit to: 10, within: 5.minutes, only: :login, by: -> { "login-email:#{params[:email].to_s.strip.downcase}" },
+        with: -> { render json: { error: "Muitas tentativas. Aguarde alguns minutos." }, status: :too_many_requests }
       rate_limit to: 5, within: 15.minutes, only: [ :forgot_password, :reset_password ],
         with: -> { render json: { error: "Muitas tentativas. Aguarde alguns minutos." }, status: :too_many_requests }
       rate_limit to: 5, within: 1.hour, only: :destroy_account,
@@ -13,6 +15,10 @@ module Api
 
       def register
         user = User.new(register_params)
+
+        if User.reserved_email?(user.email)
+          return render json: { errors: [ "Email não permitido" ] }, status: :unprocessable_entity
+        end
 
         if user.save
           token = JwtService.encode(user.id)
@@ -23,9 +29,9 @@ module Api
       end
 
       def login
-        user = User.find_by(email: params[:email])
+        user = User.authenticate_with(email: params[:email], password: params[:password])
 
-        if user&.authenticate(params[:password])
+        if user
           token = JwtService.encode(user.id)
           render json: { token: token, user: user_response(user) }
         else
@@ -55,9 +61,9 @@ module Api
       end
 
       def forgot_password
-        user = User.find_by(email: params[:email])
+        user = User.find_by_normalized_email(params[:email])
 
-        if user
+        if user && !user.community_account?
           raw_token = user.generate_reset_token!
 
           if ActionMailer::Base.perform_deliveries
