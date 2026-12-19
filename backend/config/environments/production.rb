@@ -4,6 +4,8 @@ Rails.application.configure do
   config.enable_reloading = false
   config.eager_load = true
   config.consider_all_requests_local = false
+  config.assume_ssl = true
+  config.force_ssl = true
   config.public_file_server.headers = { "cache-control" => "public, max-age=#{1.year.to_i}" }
   config.active_storage.service = :local
   config.log_tags = [ :request_id ]
@@ -29,7 +31,7 @@ Rails.application.configure do
       user_name: ENV["SMTP_USERNAME"],
       password: ENV["SMTP_PASSWORD"],
       authentication: :plain,
-      enable_starttls_auto: true,
+      enable_starttls: true,
       open_timeout: 10,
       read_timeout: 10
     }
