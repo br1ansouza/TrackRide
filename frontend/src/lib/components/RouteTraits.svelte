@@ -12,9 +12,9 @@
 
 {#if curvyKm !== null || coastalKm !== null}
 	<span
-		class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-surface-200 {compact
-			? 'text-[11px]'
-			: 'text-xs'}"
+		class="flex gap-x-2.5 gap-y-1 text-surface-200 {compact
+			? 'flex-wrap items-center text-[11px]'
+			: 'flex-col text-xs'}"
 	>
 		{#if curvyKm !== null}
 			<span class="flex items-center gap-1">

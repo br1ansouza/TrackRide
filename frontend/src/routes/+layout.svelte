@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Toast } from '@skeletonlabs/skeleton-svelte';
+	import { rideStatus } from '#lib/stores/rideStatus.svelte.js';
 	import { toaster } from '#lib/stores/toaster.js';
 	import { hideSystemBars } from '#lib/utils/systemBars.js';
 	import ConnectionStatus from '#lib/components/ConnectionStatus.svelte';
@@ -20,9 +21,9 @@
 </svelte:head>
 
 {@render children()}
-<ConnectionStatus />
+{#if !rideStatus.active}<ConnectionStatus />{/if}
 
-<Toast.Group {toaster}>
+<Toast.Group {toaster} class={rideStatus.active ? 'hidden!' : undefined}>
 	{#snippet children(toast)}
 		<Toast
 			{toast}

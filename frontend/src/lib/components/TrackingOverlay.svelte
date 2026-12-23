@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Square, Route, Clock, Gauge } from 'lucide-svelte';
 	import { safeTop, safeBottom } from '#lib/utils/safeArea.js';
 
@@ -7,9 +8,10 @@
 		elapsed: string;
 		speedKmh: number;
 		onStop: () => void;
+		children?: Snippet;
 	}
 
-	let { distanceKm, elapsed, speedKmh, onStop }: Props = $props();
+	let { distanceKm, elapsed, speedKmh, onStop, children }: Props = $props();
 
 	const SPEED_TAU = 0.25;
 
@@ -34,28 +36,31 @@
 	style="top: {safeTop}; padding-left: calc(1rem + env(safe-area-inset-left));"
 >
 	<div
-		class="flex items-center gap-4 rounded-2xl bg-surface-900/90 px-5 py-3 shadow-lg backdrop-blur-sm"
+		class="flex flex-col items-center rounded-2xl bg-surface-900/90 px-5 py-3 shadow-lg backdrop-blur-sm"
 	>
-		<div class="flex flex-col items-center">
-			<span class="text-lg font-bold text-ink">{distanceKm}</span>
-			<span class="flex items-center gap-1 text-[10px] text-surface-400"
-				><Route size={10} /> km</span
-			>
+		<div class="flex items-center gap-4">
+			<div class="flex flex-col items-center">
+				<span class="text-lg font-bold text-ink">{distanceKm}</span>
+				<span class="flex items-center gap-1 text-[10px] text-surface-400">
+					<Route size={10} /> km
+				</span>
+			</div>
+			<div class="h-8 w-px bg-surface-700"></div>
+			<div class="flex flex-col items-center">
+				<span class="text-lg font-bold text-ink">{elapsed}</span>
+				<span class="flex items-center gap-1 text-[10px] text-surface-400">
+					<Clock size={10} /> tempo
+				</span>
+			</div>
+			<div class="h-8 w-px bg-surface-700"></div>
+			<div class="flex flex-col items-center">
+				<span class="text-lg font-bold text-ink tabular-nums">{Math.round(displaySpeed)}</span>
+				<span class="flex items-center gap-1 text-[10px] text-surface-400">
+					<Gauge size={10} /> km/h
+				</span>
+			</div>
 		</div>
-		<div class="h-8 w-px bg-surface-700"></div>
-		<div class="flex flex-col items-center">
-			<span class="text-lg font-bold text-ink">{elapsed}</span>
-			<span class="flex items-center gap-1 text-[10px] text-surface-400"
-				><Clock size={10} /> tempo</span
-			>
-		</div>
-		<div class="h-8 w-px bg-surface-700"></div>
-		<div class="flex flex-col items-center">
-			<span class="text-lg font-bold text-ink tabular-nums">{Math.round(displaySpeed)}</span>
-			<span class="flex items-center gap-1 text-[10px] text-surface-400"
-				><Gauge size={10} /> km/h</span
-			>
-		</div>
+		{@render children?.()}
 	</div>
 </div>
 

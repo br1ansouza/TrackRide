@@ -64,21 +64,38 @@ function cachedStyle(mode: ThemeMode): Promise<StyleSpecification | undefined> {
 
 export async function prepareMapStyle(
 	mode: ThemeMode
-): Promise<{ style: StyleSpecification | string; mode: ThemeMode }> {
+): Promise<{ style: StyleSpecification; mode: ThemeMode; missingBase?: boolean }> {
 	const cached = await cachedStyle(mode);
 	if (cached) {
-		void refreshMapStyle(mode);
-		void warmMapStyle(otherMode(mode));
+		if (navigator.onLine) {
+			void refreshMapStyle(mode);
+			void warmMapStyle(otherMode(mode));
+		}
 		return { style: cached, mode };
 	}
-	const fresh = await refreshMapStyle(mode);
+	const fresh = navigator.onLine ? await refreshMapStyle(mode) : null;
 	if (fresh) {
 		void warmMapStyle(otherMode(mode));
 		return { style: fresh, mode };
 	}
 	const fallback = await cachedStyle(otherMode(mode));
 	if (fallback) return { style: fallback, mode: otherMode(mode) };
-	return { style: STYLE_URLS[mode], mode };
+	// A saved route and live GPS must work even if the base style was evicted.
+	return {
+		mode,
+		missingBase: true,
+		style: {
+			version: 8,
+			sources: {},
+			layers: [
+				{
+					id: 'offline-background',
+					type: 'background',
+					paint: { 'background-color': mode === 'dark' ? '#20252a' : '#eef1f4' }
+				}
+			]
+		}
+	};
 }
 
 async function warmMapStyle(mode: ThemeMode): Promise<void> {

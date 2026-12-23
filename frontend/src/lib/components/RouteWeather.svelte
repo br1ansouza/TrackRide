@@ -17,6 +17,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { transitions } from '#lib/utils/transitions.js';
 	import { Tooltip } from '@skeletonlabs/skeleton-svelte';
+	import RoutePlanning from '#lib/components/RoutePlanning.svelte';
 	import RouteScoreBadge from '#lib/components/RouteScoreBadge.svelte';
 	import RouteStops from '#lib/components/RouteStops.svelte';
 	import DeparturePlanner from '#lib/components/DeparturePlanner.svelte';
@@ -34,7 +35,7 @@
 
 	interface Props {
 		points: WeatherPoint[];
-		loading: boolean;
+		search: { planning: boolean; origin: string; destination: string } | null;
 		alerts: RouteAlert[];
 		score: RouteScore | null;
 		mobile?: boolean;
@@ -63,7 +64,7 @@
 
 	let {
 		points,
-		loading,
+		search,
 		alerts,
 		score,
 		mobile = false,
@@ -189,6 +190,7 @@
 {/snippet}
 
 <aside
+	class:min-h-full={mobile && !!search && points.length === 0}
 	class="flex flex-col gap-1 overflow-y-auto p-4 {mobile
 		? 'w-full pt-[calc(16px+env(safe-area-inset-top))]'
 		: 'w-80 bg-surface-800'}"
@@ -196,13 +198,22 @@
 		? `padding-bottom: calc(${onDownloadTiles && points.length > 0 ? '72px' : '24px'} + env(safe-area-inset-bottom))`
 		: ''}
 >
-	<div class="flex items-center justify-between">
-		<h2 class="text-lg font-semibold text-ink">Clima na rota</h2>
+	<div class="flex items-center gap-2">
+		<h2 class="mr-auto text-lg font-semibold text-ink">Clima na rota</h2>
+		{#if onClear && points.length > 0}
+			<button
+				type="button"
+				onclick={onClear}
+				class="ml-auto px-1 py-2 text-xs font-medium text-surface-300 underline decoration-surface-500 underline-offset-4 hover:text-ink"
+			>
+				Limpar rota
+			</button>
+		{/if}
 		{#if points.length > 2}
 			<button
 				type="button"
 				onclick={toggleAll}
-				class="text-surface-400 hover:text-surface-200"
+				class="flex h-9 w-7 shrink-0 items-center justify-center text-surface-400 hover:text-surface-200"
 				title={allCollapsed ? 'Expandir todos' : 'Colapsar todos'}
 			>
 				{#if allCollapsed}
@@ -213,30 +224,24 @@
 			</button>
 		{/if}
 	</div>
-	{#if onClear && points.length > 0}
-		<button
-			type="button"
-			onclick={onClear}
-			class="self-center px-3 py-2 text-xs font-medium text-surface-300 underline decoration-surface-500 underline-offset-4 hover:text-ink"
-		>
-			Limpar rota
-		</button>
-	{/if}
 
-	{#if loading && points.length === 0}
-		<p class="text-sm text-surface-400" in:fade={transitions.quick}>Carregando clima…</p>
+	{#if search && points.length === 0}
+		<RoutePlanning {...search} />
 	{:else if points.length === 0}
 		<p class="text-sm text-surface-400" in:fade={transitions.quick}>
 			Trace uma rota para ver o clima.
 		</p>
 	{:else}
-		{#if score}
-			<RouteScoreBadge {score} {alerts} />
-		{/if}
-
-		{#if routeTraits}
-			<div class="px-1 pb-1">
-				<RouteTraits curvyKm={routeTraits.curvyKm} coastalKm={routeTraits.coastalKm} />
+		{#if score || routeTraits}
+			<div class="@container flex items-center justify-between gap-3 pb-1">
+				{#if score}
+					<RouteScoreBadge {score} {alerts} />
+				{/if}
+				{#if routeTraits && (routeTraits.curvyKm !== null || routeTraits.coastalKm !== null)}
+					<div class={score ? 'border-l border-surface-600 pl-3 py-1' : 'py-1'}>
+						<RouteTraits curvyKm={routeTraits.curvyKm} coastalKm={routeTraits.coastalKm} />
+					</div>
+				{/if}
 			</div>
 		{/if}
 

@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { CloudRain, Wind, Fuel, X } from 'lucide-svelte';
-	import { fly } from 'svelte/transition';
-	import { transitions } from '#lib/utils/transitions.js';
+	import { CloudRain, Wind, X } from 'lucide-svelte';
 	import type { WeatherAhead } from '#lib/services/weatherAhead.js';
 
 	interface Props {
@@ -23,42 +21,22 @@
 	);
 </script>
 
-<div
-	class="pointer-events-none absolute inset-x-0 z-[700] flex justify-center px-4"
-	style="top: calc(92px + env(safe-area-inset-top));"
-	transition:fly={transitions.card}
->
-	<div
-		class="pointer-events-auto flex max-w-sm items-start gap-3 rounded-2xl border bg-surface-900/95 py-2.5 pl-3 pr-1 shadow-lg backdrop-blur-sm"
-		style="border-color: {tone};"
-		role="alert"
+<div class="flex items-center gap-1.5 text-xs font-medium" role="alert" style:color={tone}>
+	{#if ahead.kind === 'wind'}<Wind size={14} />{:else}<CloudRain size={14} />{/if}
+	<span>{title} em {ahead.distanceKm} km · ~{ahead.etaMinutes} min</span>
+	<button
+		type="button"
+		onclick={onDismiss}
+		class="pointer-events-auto grid size-8 place-items-center"
+		aria-label="Dispensar alerta de clima"
 	>
-		{#if ahead.kind === 'wind'}
-			<Wind size={20} class="mt-0.5 shrink-0" style="color: {tone};" />
-		{:else}
-			<CloudRain size={20} class="mt-0.5 shrink-0" style="color: {tone};" />
-		{/if}
-		<div class="flex flex-col gap-0.5">
-			<p class="text-sm font-semibold text-ink">{title} em {ahead.distanceKm} km</p>
-			<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-surface-200">
-				<span class="text-surface-300">~{ahead.etaMinutes} min</span>
-				{#if ahead.shelter}
-					<span class="flex items-center gap-1">
-						· <Fuel size={12} />
-						{ahead.shelter.name} em {ahead.shelter.distanceKm} km
-					</span>
-				{:else if ahead.place}
-					<span class="text-surface-300">· perto de {ahead.place}</span>
-				{/if}
-			</p>
-		</div>
-		<button
-			type="button"
-			onclick={onDismiss}
-			class="flex h-11 w-11 shrink-0 items-center justify-center text-surface-300"
-			aria-label="Dispensar alerta de clima"
-		>
-			<X size={18} />
-		</button>
-	</div>
+		<X size={14} />
+	</button>
 </div>
+{#if ahead.shelter}
+	<span class="max-w-52 truncate text-xs text-surface-200">
+		{ahead.shelter.name} em {ahead.shelter.distanceKm} km
+	</span>
+{:else if ahead.place}
+	<span class="max-w-52 truncate text-xs text-surface-200">Perto de {ahead.place}</span>
+{/if}

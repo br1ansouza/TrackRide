@@ -187,3 +187,25 @@ test('the chosen theme survives a reload and the automatic option follows the de
 	expect(await themeMode(page)).toBe('light');
 	expect(errors).toEqual([]);
 });
+
+test('the landscape profile covers the map behind both display cutouts', async ({ page }) => {
+	await page.setViewportSize({ width: 844, height: 390 });
+	await openApp(page);
+	const session = await page.context().newCDPSession(page);
+	await session.send('Emulation.setSafeAreaInsetsOverride', {
+		insets: { left: 36, right: 24, top: 22, bottom: 12 }
+	});
+	await page.getByRole('button', { name: 'Perfil', exact: true }).click();
+	const profile = page.locator('.profile-page');
+	await expect(profile).toBeVisible();
+	await expect(page.locator('.profile-scroll')).toHaveCSS('padding-left', '36px');
+	await expect
+		.poll(
+			async () => {
+				const bounds = await profile.boundingBox();
+				return bounds && [bounds.x, bounds.y, bounds.width];
+			},
+			{ timeout: 3000 }
+		)
+		.toEqual([0, 0, 844]);
+});

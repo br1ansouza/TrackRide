@@ -1,4 +1,10 @@
-import { roadPoiQuery, shapeRoadPois, queryOverpass } from '#lib/services/external/overpass.js';
+import {
+	queryRoadArea,
+	roadPoiArea,
+	roadPoiQuery,
+	shapeRoadPois,
+	queryOverpass
+} from '#lib/services/external/overpass.js';
 import { TtlCache } from '#lib/utils/ttlCache.js';
 import { parseLatLonPath } from '#lib/server/coords.js';
 import type { RequestHandler } from './$types';
@@ -17,6 +23,25 @@ function parseRadius(url: URL): number {
 }
 
 export const GET: RequestHandler = async ({ url }) => {
+	const area = url.searchParams.get('area');
+	if (area !== null) {
+		const [south, west, north, east] = area.split(',').map(Number);
+		if (
+			!Number.isFinite(south + west + north + east) ||
+			south < -90 ||
+			north > 90 ||
+			west < -180 ||
+			east > 180 ||
+			roadPoiArea((south + north) / 2, (west + east) / 2) !== area
+		)
+			return new Response(null, { status: 400 });
+		const cached = cache.get(area);
+		if (cached) return new Response(cached, { headers: { 'Content-Type': 'application/json' } });
+		const pois = await queryRoadArea(area);
+		if (!pois) return new Response(null, { status: 503 });
+		cache.set(area, JSON.stringify(pois));
+		return Response.json(pois);
+	}
 	const path = parseLatLonPath(url.searchParams.get('path'), MAX_PATH_POINTS)?.flat();
 	if (!path) {
 		return new Response(JSON.stringify([]), {

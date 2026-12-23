@@ -1,5 +1,6 @@
 import { isStandaloneBuild, proxyBaseUrl } from '#lib/utils/platform.js';
 import { fetchWithRetry } from '#lib/utils/fetchRetry.js';
+import { idbGet, idbPut } from '#lib/utils/idb.js';
 import { TtlCache } from '#lib/utils/ttlCache.js';
 import {
 	searchUrl,
@@ -15,8 +16,7 @@ import {
 	fuelQuery,
 	shapeStations,
 	queryOverpass,
-	roadPoiQuery,
-	shapeRoadPois,
+	queryRoadArea,
 	type FuelStation,
 	type RoadPoi
 } from './external/overpass';
@@ -163,33 +163,37 @@ export async function fetchFuelStations(params: FuelSearchParams): Promise<FuelS
 	return { stations, unavailable: false };
 }
 
-const ROAD_POI_RADIUS_M = 25;
-const roadPoiCache = new TtlCache<RoadPoi[]>(7 * 24 * 60 * 60 * 1000, 100);
+const ROAD_POI_TTL = 7 * 24 * 60 * 60 * 1000;
+const roadPoiRequests = new Map<string, Promise<RoadPoi[] | null>>();
 const MAX_FUEL_PATH_POINTS = 80;
 
-export async function fetchRoadPois(path: LatLng[]): Promise<RoadPoi[]> {
-	if (path.length < 2) return [];
-	const flat = path.map(([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`);
+async function loadRoadArea(area: string): Promise<RoadPoi[] | null> {
+	const key = `road-pois:${area}`;
+	const cached = await idbGet<{ savedAt: number; pois: RoadPoi[] }>('tiles', key).catch(
+		() => undefined
+	);
+	if (cached && Date.now() - cached.savedAt < ROAD_POI_TTL) return cached.pois;
+	if (!navigator.onLine) return null;
 
-	if (!isStandaloneBuild) {
-		try {
-			const response = await fetch(
-				`/api/road-pois?path=${flat.join(';')}&radius=${ROAD_POI_RADIUS_M}`
-			);
-			return response.ok ? response.json() : [];
-		} catch {
-			return [];
-		}
+	let pois: RoadPoi[] | null;
+	if (isStandaloneBuild) {
+		pois = await queryRoadArea(area);
+	} else {
+		const response = await fetch(`/api/road-pois?area=${area}`);
+		pois = response.ok ? await response.json() : null;
 	}
-
-	const around = `around:${ROAD_POI_RADIUS_M},${flat.join(',')}`;
-	const cached = roadPoiCache.get(around);
-	if (cached) return cached;
-	const data = await queryOverpass(roadPoiQuery(around));
-	if (!data) return [];
-	const pois = shapeRoadPois(data.elements);
-	roadPoiCache.set(around, pois);
+	if (pois) await idbPut('tiles', key, { savedAt: Date.now(), pois }).catch(() => {});
 	return pois;
+}
+
+export function fetchRoadPois(area: string): Promise<RoadPoi[] | null> {
+	const pending = roadPoiRequests.get(area);
+	if (pending) return pending;
+	const request = loadRoadArea(area)
+		.catch(() => null)
+		.finally(() => roadPoiRequests.delete(area));
+	roadPoiRequests.set(area, request);
+	return request;
 }
 
 function buildFuelBounds({ path, point, radius }: FuelSearchParams): string | null {

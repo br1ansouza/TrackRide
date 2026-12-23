@@ -24,8 +24,8 @@
 	let tone = $derived(SCORE_TONES[score.color]);
 </script>
 
-<div class="flex items-center gap-3 py-1">
-	<div class="relative h-16 w-16 shrink-0">
+<div class="flex min-w-0 flex-1 items-center gap-2 py-1 @min-[320px]:gap-3">
+	<div class="relative size-14 shrink-0 @min-[320px]:size-16">
 		<svg viewBox="0 0 64 64" class="h-full w-full -rotate-90">
 			<circle
 				cx="32"
@@ -59,11 +59,14 @@
 		</span>
 	</div>
 	<div class="flex flex-col gap-1">
-		<span class="text-base font-semibold leading-tight" style="color: {tone.label};">
+		<span
+			class="text-sm font-semibold leading-tight @min-[320px]:text-base"
+			style="color: {tone.label};"
+		>
 			{score.label}
 		</span>
 		{#if alerts.length > 0}
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				{#each alerts as alert}
 					{@const Icon = ALERT_ICONS[alert.type]}
 					<Tooltip
@@ -75,9 +78,7 @@
 							<Icon size={16} color={alertColor(alert.severity)} />
 						</Tooltip.Trigger>
 						<Tooltip.Positioner class="z-[1100]" style="z-index: 1100;">
-							<Tooltip.Content
-								class="rounded bg-surface-900 px-2 py-1 text-xs text-ink shadow-lg"
-							>
+							<Tooltip.Content class="rounded bg-surface-900 px-2 py-1 text-xs text-ink shadow-lg">
 								{alert.message}
 							</Tooltip.Content>
 						</Tooltip.Positioner>
