@@ -39,7 +39,6 @@ import { savePack, loadPack, WEATHER_TTL_MS } from '#lib/services/offlinePack.js
 import { getCachedUser } from '#lib/services/auth.js';
 import { closestRouteIndex, haversineM } from '#lib/utils/mapHelpers.js';
 import { getLastPosition } from '#lib/services/geolocation.js';
-import { fetchRoadPois } from '#lib/services/gateway.js';
 import { toaster } from '#lib/stores/toaster.js';
 import { vibrate } from '#lib/utils/haptics.js';
 import { useMobile } from '#lib/stores/mobile.svelte.js';
@@ -53,8 +52,6 @@ export interface ApproachRoute {
 }
 
 const APPROACH_MIN_M = 200;
-const ROAD_POI_STEP_M = 300;
-const ROAD_POI_MAX_POINTS = 120;
 const SAVED_PATH_MAX_POINTS = 4000;
 
 function compactPath(coords: LatLng[], maxPoints: number): LatLng[] {
@@ -63,20 +60,6 @@ function compactPath(coords: LatLng[], maxPoints: number): LatLng[] {
 		{ length: maxPoints },
 		(_, index) => coords[Math.round((index * (coords.length - 1)) / (maxPoints - 1))]
 	);
-}
-
-function samplePath(coords: LatLng[], stepM: number, maxPoints: number): LatLng[] {
-	if (coords.length < 2) return [];
-	const sampled: LatLng[] = [coords[0]];
-	let accumulated = 0;
-	for (let i = 1; i < coords.length && sampled.length < maxPoints; i++) {
-		accumulated += haversineM(coords[i - 1], coords[i]);
-		if (accumulated >= stepM) {
-			sampled.push(coords[i]);
-			accumulated = 0;
-		}
-	}
-	return sampled;
 }
 
 export function useRouteSearch() {
@@ -90,6 +73,7 @@ export function useRouteSearch() {
 	let destLabel = $state('');
 	let mapRef = $state<ReturnType<typeof Map>>();
 	let weatherPoints = $state<WeatherPoint[]>([]);
+	let planning = $state(false);
 	let weatherLoading = $state(false);
 	let recalculating = $state(false);
 	let alerts = $state<RouteAlert[]>([]);
@@ -163,6 +147,7 @@ export function useRouteSearch() {
 	});
 
 	function resetWeather() {
+		planning = false;
 		weatherPoints = [];
 		routeCoords = [];
 		alerts = [];
@@ -200,13 +185,6 @@ export function useRouteSearch() {
 			exploreRouteId,
 			savedAt: Date.now()
 		});
-	}
-
-	async function loadRoadPois(coords: LatLng[]): Promise<void> {
-		const sampled = samplePath(coords, ROAD_POI_STEP_M, ROAD_POI_MAX_POINTS);
-		if (sampled.length < 2) return;
-		const pois = await fetchRoadPois(sampled);
-		mapRef?.showRoadPois(pois);
 	}
 
 	async function computeApproach(routeOrigin: LatLng): Promise<void> {
@@ -356,14 +334,14 @@ export function useRouteSearch() {
 		weatherSavedAt = null;
 		mapRef.showRouteOption(routeOptions, index);
 		if (stops.length > 0) mapRef.showStopMarkers(stops);
-		loadRoadPois(option.coords);
 		await processWeather(option);
 	}
 
 	async function executeRoute(isRecalc = false) {
 		if (!originCoords || !destCoords || !mapRef) return;
 		const version = ++routeRequestVersion;
-		if (isRecalc) recalculating = true;
+		planning = !isRecalc;
+		recalculating = isRecalc;
 
 		try {
 			const waypoints = stops.map((s) => s.coords);
@@ -412,10 +390,13 @@ export function useRouteSearch() {
 			if (preferred !== 0) mapRef.showRouteOption(options, preferred);
 			if (options.length > 1 && mobile.isMobile) mobile.setTab('map');
 			if (stops.length > 0) mapRef.showStopMarkers(stops);
-			loadRoadPois(chosenRoute.coords);
+			planning = false;
 			await processWeather(chosenRoute);
 		} finally {
-			if (version === routeRequestVersion) recalculating = false;
+			if (version === routeRequestVersion) {
+				planning = false;
+				recalculating = false;
+			}
 		}
 	}
 
@@ -547,7 +528,6 @@ export function useRouteSearch() {
 			return null;
 		}
 		if (stops.length > 0) mapRef.showStopMarkers(stops);
-		loadRoadPois(routeData.coords);
 		return routeData;
 	}
 
@@ -762,6 +742,9 @@ export function useRouteSearch() {
 		},
 		get weatherPoints() {
 			return weatherPoints;
+		},
+		get planning() {
+			return planning;
 		},
 		get weatherLoading() {
 			return weatherLoading;
