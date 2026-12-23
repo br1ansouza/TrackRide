@@ -10,7 +10,9 @@
 	import RouteWeather from '#lib/components/RouteWeather.svelte';
 	import RouteAlternatives from '#lib/components/RouteAlternatives.svelte';
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
-	import WeatherAheadBanner from '#lib/components/WeatherAheadBanner.svelte';
+	import RideAlert from '#lib/components/RideAlert.svelte';
+	import { nextRoadAlert } from '#lib/utils/roadAhead.js';
+	import type { RoadPoi } from '#lib/services/external/overpass.js';
 	import { useWeatherWatch } from '#lib/stores/useWeatherWatch.svelte.js';
 	import { classifyRain } from '#lib/services/alerts.js';
 	import type { RideInsights } from '#lib/types/rideSummary.js';
@@ -23,6 +25,7 @@
 	import { useMobile } from '#lib/stores/mobile.svelte.js';
 	import { useAuth } from '#lib/stores/auth.svelte.js';
 	import { useConnectivity } from '#lib/stores/connectivity.svelte.js';
+	import { useSettings } from '#lib/stores/settings.svelte.js';
 	import { useTheme } from '#lib/stores/theme.svelte.js';
 	import { useRouteSearch } from '#lib/stores/useRouteSearch.svelte.js';
 	import { useTracking } from '#lib/stores/useTracking.svelte.js';
@@ -39,9 +42,17 @@
 	const auth = useAuth();
 	const connectivity = useConnectivity();
 	const theme = useTheme();
+	const settings = useSettings();
 	const route = useRouteSearch();
 	const tracking = useTracking();
 	const weatherWatch = useWeatherWatch();
+	let rerouting = $state(false);
+	let roadPois = $state.raw<RoadPoi[]>([]);
+	const roadAlert = $derived(
+		tracking.roadPosition && !rerouting
+			? nextRoadAlert(roadPois, tracking.plannedRoute, tracking.roadPosition)
+			: null
+	);
 
 	$effect(() => {
 		if (!auth.loading && !auth.isLoggedIn) goto('/login');
@@ -134,6 +145,10 @@
 	});
 
 	$effect(() => {
+		if (!settings.rideAlerts) {
+			weatherWatch.reset();
+			return;
+		}
 		const position = tracking.snappedPosition ?? tracking.currentPosition;
 		if (!tracking.active || !position) return;
 		const planned = tracking.plannedRoute.length >= 2 ? tracking.plannedRoute : route.routeCoords;
@@ -175,8 +190,6 @@
 		historyOpen = false;
 	}
 
-	let rerouting = $state(false);
-
 	async function handleReroute(position: LatLng, bearingDeg: number | null) {
 		if (!route.mapRef || !route.destCoords) return;
 		if (!connectivity.online || !navigator.onLine || rerouting) return;
@@ -194,7 +207,10 @@
 				true,
 				bearingDeg
 			);
-			if (routeData && tracking.active) tracking.updatePlannedRoute(routeData.coords);
+			if (routeData && tracking.active) {
+				weatherWatch.reset();
+				tracking.updatePlannedRoute(routeData.coords);
+			}
 		} finally {
 			rerouting = false;
 		}
@@ -399,6 +415,7 @@
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
 						theme={theme.mode}
 						onAlternativeSelect={route.selectRouteOption}
+						onRoadPois={(pois) => (roadPois = pois)}
 					/>
 				{:catch}<p class="p-4 text-sm text-surface-300">
 						Não foi possível carregar este painel. Reabra o app para tentar novamente.
@@ -416,10 +433,14 @@
 								{rerouting ? 'Recalculando rota' : 'Fora da rota'}
 							</span>
 						{/if}
-						{#if weatherWatch.ahead}
-							<WeatherAheadBanner ahead={weatherWatch.ahead} onDismiss={weatherWatch.dismiss} />
-						{/if}
 					</TrackingOverlay>
+					{#if settings.rideAlerts}
+						<RideAlert
+							road={roadAlert}
+							weather={weatherWatch.remaining(tracking.distanceKm)}
+							onDismiss={weatherWatch.dismiss}
+						/>
+					{/if}
 				{/if}
 
 				{#if showRouteAlternatives}
@@ -462,7 +483,9 @@
 				{#if !connectivity.online}
 					<div
 						class="pointer-events-none absolute z-[650]"
-						style="top: {safeTop}; right: {safeRight};"
+						style={tracking.active
+							? `bottom: ${safeBottom}; left: ${safeLeft};`
+							: `top: ${safeTop}; right: ${safeRight};`}
 						transition:fade={transitions.quick}
 					>
 						<div

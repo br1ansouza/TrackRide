@@ -65,6 +65,7 @@ export type RoadPoiKind = 'traffic_signals' | 'stop' | 'speed_camera' | 'traffic
 
 export interface RoadPoi {
 	kind: RoadPoiKind;
+	isBump?: boolean;
 	lat: number;
 	lon: number;
 }
@@ -128,6 +129,9 @@ export function shapeRoadPois(elements: OverpassElement[]): RoadPoi[] {
 	return elements
 		.map((element) => ({
 			kind: poiKind(element.tags),
+			...(['bump', 'hump', 'table', 'cushion'].includes(element.tags?.traffic_calming ?? '')
+				? { isBump: true }
+				: {}),
 			lat: element.lat ?? element.center?.lat,
 			lon: element.lon ?? element.center?.lon
 		}))

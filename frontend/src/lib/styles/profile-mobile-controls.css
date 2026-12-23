@@ -56,10 +56,6 @@
 	background: color-mix(in oklch, var(--color-surface-950) 66%, transparent);
 }
 
-.profile-settings > div:first-child .bg-surface-600 {
-	background: color-mix(in oklch, var(--color-ride-route-500) 48%, var(--color-ride-route-900));
-}
-
 .profile-settings > div:last-child .bg-surface-600 {
 	background: color-mix(in oklch, var(--color-surface-50) 22%, var(--color-surface-950));
 	filter: saturate(0);
