@@ -8,7 +8,10 @@ import type { LatLng } from './routing';
 
 // Capacitor proxies expose arbitrary methods, including "then". Returning the
 // proxy from an async function would leave the watcher waiting on a native then().
-const bg = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
+let bg: BackgroundGeolocationPlugin | undefined;
+function backgroundPlugin(): BackgroundGeolocationPlugin {
+	return (bg ??= registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation'));
+}
 
 export interface GeoFix {
 	coords: LatLng;
@@ -225,7 +228,7 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 	// Start independently so a delayed background service cannot block the map.
 	void startAssistWatch(generation, receive, callbacks.onError);
 	try {
-		const id = await bg.addWatcher(
+		const id = await backgroundPlugin().addWatcher(
 			{
 				backgroundMessage: 'Rota em andamento',
 				backgroundTitle: 'TrackRide',
@@ -251,7 +254,7 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 			}
 		);
 		if (generation !== backgroundGeneration) {
-			await bg.removeWatcher({ id });
+			await backgroundPlugin().removeWatcher({ id });
 			return;
 		}
 		bgWatcherId = id;
@@ -298,7 +301,7 @@ export async function stopBackgroundWatch(): Promise<void> {
 	}
 	if (id !== null) {
 		try {
-			await bg.removeWatcher({ id });
+			await backgroundPlugin().removeWatcher({ id });
 		} catch {}
 	}
 	if (assistId !== null) {
