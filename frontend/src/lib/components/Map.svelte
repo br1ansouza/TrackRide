@@ -41,10 +41,12 @@
 	let {
 		controlsVisible = true,
 		theme = 'dark',
-		onAlternativeSelect
+		onAlternativeSelect,
+		onRoadPois
 	}: {
 		controlsVisible?: boolean;
 		theme?: ThemeMode;
+		onRoadPois?: (pois: RoadPoi[]) => void;
 		onAlternativeSelect?: (routeIndex: number) => void;
 	} = $props();
 
@@ -105,7 +107,6 @@
 	const STREET_ZOOM = 16;
 	let roadArea = '';
 	let roadRetryAt = 0;
-	let roadCheckAt = 0;
 	let roadVersion = 0;
 	let appliedTheme: ThemeMode = 'dark';
 	let missingBase = false;
@@ -146,7 +147,8 @@
 	function clearRouteConditions() {
 		roadVersion++;
 		roadArea = '';
-		roadRetryAt = roadCheckAt = 0;
+		onRoadPois?.([]);
+		roadRetryAt = 0;
 		(map?.getSource('conditions') as maplibregl.GeoJSONSource | undefined)?.setData(
 			emptyCollection()
 		);
@@ -176,6 +178,7 @@
 				style,
 				center: lastPos ? toLngLat(lastPos) : [-51.9253, -14.235],
 				zoom: lastPos ? 13 : 4,
+				locale: { 'AttributionControl.ToggleAttribution': 'Créditos do mapa' },
 				attributionControl: false
 			});
 			markerController = new MapMarkerController(map);
@@ -184,7 +187,8 @@
 				onAlternativeSelect?.(routeIndex)
 			);
 			routeAlternatives.setEnabled(!navigating);
-			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+			map.once('load', collapseCredits);
 			map.once('style.load', () => {
 				addEmptySources();
 				resolveReady();
@@ -565,13 +569,14 @@
 
 	function checkRoadArea(force = false) {
 		if (!map || drawnRouteCoords.length < 2) return;
+		if (navigating && motion) {
+			if (force) void loadRoadArea(motion.frame.position);
+			return;
+		}
 		if (map.getZoom() < ROAD_POI_ZOOM) {
 			if (force) void loadRoadArea(drawnRouteCoords[0]);
 			return;
 		}
-		// jumpTo fires moveend on every navigation frame.
-		if (navigating && !force && Date.now() < roadCheckAt) return;
-		roadCheckAt = Date.now() + 1000;
 		const center = map.getCenter().wrap();
 		void loadRoadArea([center.lat, center.lng]);
 	}
@@ -592,6 +597,7 @@
 	}
 
 	function showRoadPois(pois: RoadPoi[]) {
+		onRoadPois?.(pois);
 		const source = map?.getSource('road-pois') as maplibregl.GeoJSONSource | undefined;
 		if (!source) return;
 		source.setData({
@@ -647,7 +653,16 @@
 		trail?.removeAttribute('points');
 	}
 
+	function collapseCredits() {
+		const credits = mapContainer.querySelector<HTMLDetailsElement>('.maplibregl-ctrl-attrib');
+		if (credits?.classList.contains('maplibregl-compact-show')) {
+			credits.open = false;
+			credits.classList.remove('maplibregl-compact-show');
+		}
+	}
+
 	export function setNavigating(active: boolean) {
+		if (active) collapseCredits();
 		navigating = active;
 		following = active;
 		if (!active) resetMotion();
@@ -702,6 +717,7 @@
 		gpsLoading = false;
 		hasInitialPosition = true;
 		trailPath = fix.path;
+		if (drawnRouteCoords.length >= 2) void loadRoadArea(fix.position);
 		if (document.hidden) {
 			// A suspended WebView can still receive GPS. Resume at the latest fix.
 			motion = new NavigationMotion(fix);
@@ -790,6 +806,22 @@
 </div>
 
 <style>
+	.theme-fixed-dark :global(.maplibregl-ctrl-bottom-left) {
+		bottom: calc(58px + env(safe-area-inset-bottom));
+		left: env(safe-area-inset-left);
+	}
+	.theme-fixed-dark
+		:global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+		background: transparent;
+	}
+	.theme-fixed-dark :global(.maplibregl-ctrl-attrib-button) {
+		background-size: 19px;
+		background-position: center;
+		background-repeat: no-repeat;
+		background-color: transparent;
+		filter: drop-shadow(0 0 2px white);
+	}
+
 	.hide-controls :global(.maplibregl-ctrl-attrib),
 	.hide-controls :global(.maplibregl-ctrl) {
 		display: none;

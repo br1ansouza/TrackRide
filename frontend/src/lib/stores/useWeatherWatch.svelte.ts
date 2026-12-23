@@ -9,6 +9,7 @@ const CHECK_EVERY_MS = 15 * 60_000;
 export function useWeatherWatch() {
 	let ahead = $state<WeatherAhead | null>(null);
 	let dismissed = $state(false);
+	let forecastAtKm = $state(0);
 	let checking = false;
 	let generation = 0;
 	let outageReported = false;
@@ -33,6 +34,7 @@ export function useWeatherWatch() {
 				dismissed = false;
 				vibrateHeavy();
 			}
+			forecastAtKm = distanceM / 1000;
 			ahead = found;
 		} catch {
 			if (startedIn !== generation || outageReported) return;
@@ -57,8 +59,21 @@ export function useWeatherWatch() {
 	}
 
 	return {
-		get ahead() {
-			return dismissed ? null : ahead;
+		remaining(distanceKm: number): WeatherAhead | null {
+			if (dismissed || !ahead) return null;
+			const ridden = Math.max(0, distanceKm - forecastAtKm);
+			const remaining = ahead.distanceKm - ridden;
+			if (remaining <= 0) return null;
+			const shelter = ahead.shelter;
+			return {
+				...ahead,
+				distanceKm: Math.ceil(remaining),
+				etaMinutes: Math.ceil((ahead.etaMinutes * remaining) / ahead.distanceKm),
+				shelter:
+					shelter && shelter.distanceKm > ridden
+						? { ...shelter, distanceKm: Math.ceil(shelter.distanceKm - ridden) }
+						: null
+			};
 		},
 		update,
 		reset,

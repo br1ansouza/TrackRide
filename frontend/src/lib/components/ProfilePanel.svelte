@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { History, LogOut, ChevronRight } from 'lucide-svelte';
+	import { Bell, BellOff, History, LogOut, ChevronRight } from 'lucide-svelte';
 	import type { AuthUser } from '#lib/services/auth.js';
 	import PreferenceSelector from '#lib/components/PreferenceSelector.svelte';
 	import FuelRangeEditor from '#lib/components/FuelRangeEditor.svelte';
 	import OfflineMapToggle from '#lib/components/OfflineMapToggle.svelte';
 	import ThemeSelector from '#lib/components/ThemeSelector.svelte';
 	import AppUpdate from '#lib/components/AppUpdate.svelte';
+	import { useSettings } from '#lib/stores/settings.svelte.js';
 	import { installedBuild } from '#lib/utils/platform.js';
 	import { vibrate } from '#lib/utils/haptics.js';
 	import backgroundImg from '#lib/assets/background-trackride.webp';
@@ -21,7 +22,41 @@
 	}
 
 	let { user, onLogout, onUserUpdate, onViewAllRoutes, compact = false }: Props = $props();
+	const settings = useSettings();
 </script>
+
+{#snippet rideAlerts()}
+	<div class="profile-actions">
+		<button
+			type="button"
+			class="profile-action"
+			role="switch"
+			aria-label="Alertas durante o percurso"
+			aria-checked={settings.rideAlerts}
+			onclick={() => {
+				vibrate();
+				settings.setRideAlerts(!settings.rideAlerts);
+			}}
+		>
+			<span class="profile-action-icon">
+				{#if settings.rideAlerts}<Bell size={18} />{:else}<BellOff size={18} />{/if}
+			</span>
+			<span class="profile-action-copy">
+				<strong>Alertas durante o percurso</strong>
+				<small>Chuva e sinalização à frente</small>
+			</span>
+			<span
+				class="h-6 w-11 shrink-0 rounded-full bg-surface-600 p-0.5 transition-colors"
+				style:background-color={settings.rideAlerts ? 'var(--color-ride-safe-500)' : undefined}
+			>
+				<span
+					class="block size-5 rounded-full bg-white shadow transition-transform"
+					class:translate-x-5={settings.rideAlerts}
+				></span>
+			</span>
+		</button>
+	</div>
+{/snippet}
 
 <div class={compact ? 'relative' : 'profile-page'}>
 	{#if !compact}
@@ -51,6 +86,7 @@
 				<FuelRangeEditor {user} {onUserUpdate} />
 				<OfflineMapToggle />
 				<ThemeSelector />
+				{@render rideAlerts()}
 			</div>
 		{:else}
 			<section class="profile-section">
@@ -63,6 +99,7 @@
 					<FuelRangeEditor {user} {onUserUpdate} />
 					<OfflineMapToggle />
 				</div>
+				{@render rideAlerts()}
 			</section>
 			<section class="profile-section">
 				<div class="profile-section-heading">

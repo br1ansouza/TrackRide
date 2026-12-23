@@ -3,6 +3,7 @@ import type { LatLng } from '#lib/services/routing.js';
 import { RideStatsRecorder } from '#lib/services/rideStats.js';
 import type { NavigationFix } from '#lib/utils/navigationMotion.js';
 import { bearingAlongPath, calculateBearing, haversineM } from '#lib/utils/mapHelpers.js';
+import type { RoadPosition } from '#lib/utils/roadAhead.js';
 import { snapToPath } from '#lib/utils/geoMath.js';
 import {
 	getLastPosition,
@@ -55,6 +56,7 @@ export function useTracking() {
 	let plannedRoute: LatLng[] = [];
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
 	let snapIndex = 0;
+	let roadPosition = $state.raw<RoadPosition | null>(null);
 	let snappedPosition = $state.raw<LatLng | null>(null);
 	let displayPath: LatLng[] = [];
 	let displayIndex: number | null = null;
@@ -93,6 +95,9 @@ export function useTracking() {
 
 		const snap = snapToPath(plannedRoute, fix.coords, snapIndex);
 		snapIndex = snap.index;
+		if (snap.distanceM <= ACCURACY_DISTANCE_M && (fix.accuracyM ?? 0) <= ACCURACY_DISTANCE_M) {
+			roadPosition = { index: snap.index, point: snap.point, speedMs: targetSpeedMs };
+		}
 
 		const now = Date.now();
 		const threshold = offRouteThreshold(fix);
@@ -219,6 +224,7 @@ export function useTracking() {
 
 	function addPoint(fix: GeoFix) {
 		if (!rideStatus.active || (navigation && fix.timestamp < navigation.timestamp)) return;
+		roadPosition = null;
 		if (fix.accuracyM !== null && fix.accuracyM > ACCURACY_REJECT_M) {
 			currentPosition = fix.coords;
 			snappedPosition = snapForDisplay(fix);
@@ -320,6 +326,7 @@ export function useTracking() {
 	}
 
 	function updatePlannedRoute(route: LatLng[]) {
+		roadPosition = null;
 		plannedRoute = route;
 		offRoute = false;
 		displayIndex = null;
@@ -341,6 +348,7 @@ export function useTracking() {
 		};
 		statsRecorder = null;
 		rideStatus.active = false;
+		roadPosition = null;
 		trackedPath = [];
 		displayPath = [];
 		navigation = null;
@@ -386,6 +394,9 @@ export function useTracking() {
 		},
 		get navigation() {
 			return navigation;
+		},
+		get roadPosition() {
+			return gpsLost || offRoute ? null : roadPosition;
 		},
 		get snappedPosition() {
 			return snappedPosition;

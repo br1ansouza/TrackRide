@@ -1,5 +1,5 @@
 import type { LatLng } from './routing';
-import { classifyRain, THRESHOLDS, type AlertSeverity } from './alerts';
+import { classifyRain, type AlertSeverity } from './alerts';
 import { fetchFuelStations } from './gateway';
 import { fetchForecastAt, slotAt } from './weather';
 import { closestRouteIndex, haversineM } from '#lib/utils/mapHelpers.js';
@@ -10,7 +10,7 @@ const SHELTER_LATERAL_M = 400;
 const SHELTER_MIN_AHEAD_M = 1500;
 
 export interface WeatherAhead {
-	kind: 'rain' | 'wind';
+	kind: 'rain';
 	severity: AlertSeverity;
 	distanceKm: number;
 	etaMinutes: number;
@@ -87,14 +87,10 @@ export async function findWeatherAhead(
 		}
 		const slot = slotAt(forecast, now + etaMinutes * 60_000);
 		const rain = classifyRain(slot.rain);
-		const hazard: Pick<WeatherAhead, 'kind' | 'severity'> | null = rain
-			? { kind: 'rain', severity: rain }
-			: slot.windSpeed >= THRESHOLDS.wind.danger
-				? { kind: 'wind', severity: 'danger' }
-				: null;
-		if (!hazard) continue;
+		if (!rain) continue;
 		return {
-			...hazard,
+			kind: 'rain',
+			severity: rain,
 			distanceKm: Math.round(point.distanceM / 1000),
 			etaMinutes: Math.round(etaMinutes),
 			place: forecast.locationName,
