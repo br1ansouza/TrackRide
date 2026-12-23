@@ -647,8 +647,7 @@
 
 				{#if mobile.activeTab === 'profile' && auth.user}
 					<div
-						class="absolute inset-0 bottom-[52px] z-[500]"
-						style="padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right)"
+						class="absolute inset-0 bottom-[52px] z-[500] bg-surface-950"
 						transition:fly={transitions.panel}
 					>
 						{#await import('#lib/components/ProfilePanel.svelte')}<p
