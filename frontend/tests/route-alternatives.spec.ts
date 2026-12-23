@@ -192,3 +192,28 @@ test('offers the alternative on a short trip when the paths really differ', asyn
 	await expect(page.getByRole('radio').nth(1)).toContainText('+5 min');
 	expect(errors).toEqual([]);
 });
+
+test('weather shows the curve distance beside the score on mobile', async ({ page }) => {
+	const bends: LonLat[] = Array.from({ length: 176 }, (_, i) => [
+		-48.8 + (i % 2) * 0.004,
+		ORIGIN_LAT - i * 0.003
+	]);
+	const { errors } = await openPlanner(page, [osrmRoute(bends, 12000, pavedSteps)]);
+	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Clima', exact: true }).click();
+	const trait = page.locator('aside').getByText(/km de curvas/);
+	await expect(trait).toBeVisible();
+	for (const width of [390, 360, 320, 412]) {
+		await page.setViewportSize({ width, height: 844 });
+		await expect(trait).toBeInViewport();
+		await page.locator('aside').evaluate(async (el) => {
+			await Promise.all(el.parentElement!.getAnimations().map((animation) => animation.finished));
+		});
+		const gauge = (await page.locator('aside svg:has(circle)').first().boundingBox())!;
+		const info = (await trait.boundingBox())!;
+		expect(info.x).toBeGreaterThan(gauge.x + gauge.width);
+		expect(info.x + info.width).toBeLessThanOrEqual(width);
+		expect(info.y).toBeLessThan(gauge.y + gauge.height);
+	}
+	expect(errors).toEqual([]);
+});

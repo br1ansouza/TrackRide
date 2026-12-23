@@ -10,7 +10,9 @@
 	import RouteWeather from '#lib/components/RouteWeather.svelte';
 	import RouteAlternatives from '#lib/components/RouteAlternatives.svelte';
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
-	import WeatherAheadBanner from '#lib/components/WeatherAheadBanner.svelte';
+	import RideAlert from '#lib/components/RideAlert.svelte';
+	import { nextRoadAlert } from '#lib/utils/roadAhead.js';
+	import type { RoadPoi } from '#lib/services/external/overpass.js';
 	import { useWeatherWatch } from '#lib/stores/useWeatherWatch.svelte.js';
 	import { classifyRain } from '#lib/services/alerts.js';
 	import type { RideInsights } from '#lib/types/rideSummary.js';
@@ -23,6 +25,7 @@
 	import { useMobile } from '#lib/stores/mobile.svelte.js';
 	import { useAuth } from '#lib/stores/auth.svelte.js';
 	import { useConnectivity } from '#lib/stores/connectivity.svelte.js';
+	import { useSettings } from '#lib/stores/settings.svelte.js';
 	import { useTheme } from '#lib/stores/theme.svelte.js';
 	import { useRouteSearch } from '#lib/stores/useRouteSearch.svelte.js';
 	import { useTracking } from '#lib/stores/useTracking.svelte.js';
@@ -30,7 +33,7 @@
 	import { enqueueRide, flushRides, refreshPendingCount } from '#lib/services/syncQueue.js';
 	import type { LatLng } from '#lib/services/routing.js';
 	import { safeTop, safeBottom, safeBottomNav, safeLeft, safeRight } from '#lib/utils/safeArea.js';
-	import { bearingAlongPath, haversineM, closestRouteIndex } from '#lib/utils/mapHelpers.js';
+	import { haversineM, closestRouteIndex } from '#lib/utils/mapHelpers.js';
 	import { vibrateHeavy } from '#lib/utils/haptics.js';
 	import { toaster } from '#lib/stores/toaster.js';
 	import { isStandaloneBuild } from '#lib/utils/platform.js';
@@ -39,9 +42,17 @@
 	const auth = useAuth();
 	const connectivity = useConnectivity();
 	const theme = useTheme();
+	const settings = useSettings();
 	const route = useRouteSearch();
 	const tracking = useTracking();
 	const weatherWatch = useWeatherWatch();
+	let rerouting = $state(false);
+	let roadPois = $state.raw<RoadPoi[]>([]);
+	const roadAlert = $derived(
+		tracking.roadPosition && !rerouting
+			? nextRoadAlert(roadPois, tracking.plannedRoute, tracking.roadPosition)
+			: null
+	);
 
 	$effect(() => {
 		if (!auth.loading && !auth.isLoggedIn) goto('/login');
@@ -52,7 +63,10 @@
 		const interval = setInterval(() => {
 			if (auth.isLoggedIn && connectivity.serverReady) void syncPendingRides();
 		}, 15000);
-		return () => clearInterval(interval);
+		return () => {
+			clearInterval(interval);
+			if (tracking.active) tracking.stop();
+		};
 	});
 	$effect(() => {
 		if (auth.isLoggedIn && connectivity.serverReady) void syncPendingRides();
@@ -119,62 +133,22 @@
 		}
 	}
 
-	let following = $state(true);
-
-	const MOVEMENT_BEARING_MIN_M = 10;
 	const ARRIVAL_RADIUS_M = 120;
-
-	function routeAheadBearing(position: LatLng): number | undefined {
-		const path =
-			tracking.inApproach && route.approachRoute
-				? route.approachRoute.coords
-				: tracking.plannedRoute.length >= 2
-					? tracking.plannedRoute
-					: route.routeCoords;
-		return bearingAlongPath(path, position) ?? undefined;
-	}
-
-	function navigationBearing(current: LatLng, prev?: LatLng): number | undefined {
-		if (prev && haversineM(prev, current) >= MOVEMENT_BEARING_MIN_M) return undefined;
-		return routeAheadBearing(current);
-	}
 
 	$effect(() => {
 		route.mapRef?.setNavigating(tracking.active);
 	});
 
-	function riderPosition(): { current: LatLng; prev?: LatLng } | null {
-		const current = tracking.snappedPosition ?? tracking.currentPosition;
-		if (!current) return null;
-		const path = tracking.displayPath;
-		const last = path[path.length - 1];
-		const sameAsLast = last && last[0] === current[0] && last[1] === current[1];
-		return { current, prev: sameAsLast ? path[path.length - 2] : last };
-	}
-
-	function followRider(position: { current: LatLng; prev?: LatLng }) {
-		const { current, prev } = position;
-		const bearing = prev ? navigationBearing(current, prev) : routeAheadBearing(current);
-		route.mapRef?.followPosition(current, prev, bearing, tracking.speedKmh);
-	}
-
 	$effect(() => {
-		if (!tracking.active) return;
-		if (tracking.displayPath.length >= 2) route.mapRef?.drawTrackedPath(tracking.displayPath);
-		const position = riderPosition();
-		if (!position) return;
-		if (following) {
-			followRider(position);
-			return;
-		}
-		const { current, prev } = position;
-		route.mapRef?.updateUserPosition(
-			current,
-			prev ? navigationBearing(current, prev) : routeAheadBearing(current)
-		);
+		// The speedometer ticks independently. Only GPS observations retarget the map.
+		if (tracking.navigation) route.mapRef?.updateNavigation(tracking.navigation);
 	});
 
 	$effect(() => {
+		if (!settings.rideAlerts) {
+			weatherWatch.reset();
+			return;
+		}
 		const position = tracking.snappedPosition ?? tracking.currentPosition;
 		if (!tracking.active || !position) return;
 		const planned = tracking.plannedRoute.length >= 2 ? tracking.plannedRoute : route.routeCoords;
@@ -182,20 +156,17 @@
 			planned,
 			position,
 			tracking.distanceKm * 1000,
-			tracking.speedKmh / 3.6
+			(tracking.navigation?.speedKmh ?? 0) / 3.6
 		);
 	});
 
 	function showRouteOverview() {
-		following = false;
 		route.mapRef?.fitRoute();
 	}
 
 	function recenterOnPosition() {
 		if (tracking.active) {
-			following = true;
-			const position = riderPosition();
-			if (position) followRider(position);
+			route.mapRef?.recenterRider();
 			return;
 		}
 		route.mapRef?.zoomStreet();
@@ -219,46 +190,34 @@
 		historyOpen = false;
 	}
 
-	const OFFLINE_REROUTE_NOTICE_MS = 2 * 60 * 1000;
-	let offlineRerouteNoticeAt = 0;
-
-	function warnOffRouteOffline() {
-		const now = Date.now();
-		if (now - offlineRerouteNoticeAt < OFFLINE_REROUTE_NOTICE_MS) return;
-		offlineRerouteNoticeAt = now;
-		toaster.warning({
-			title: 'Fora da rota',
-			description: 'Sem conexão para recalcular. Siga em direção ao trajeto planejado.'
-		});
-	}
-
 	async function handleReroute(position: LatLng, bearingDeg: number | null) {
 		if (!route.mapRef || !route.destCoords) return;
-		if (!connectivity.online || !navigator.onLine) {
-			warnOffRouteOffline();
-			return;
-		}
-		toaster.info({ title: 'Recalculando rota', description: 'Você saiu do trajeto planejado.' });
+		if (!connectivity.online || !navigator.onLine || rerouting) return;
 		const planned = tracking.plannedRoute.length >= 2 ? tracking.plannedRoute : route.routeCoords;
 		const riderIndex = closestRouteIndex(planned, position);
 		const pendingStops = route.stops.filter(
 			(s) => closestRouteIndex(planned, s.coords) >= riderIndex
 		);
-		const routeData = await route.mapRef.drawRoute(
-			position,
-			route.destCoords,
-			pendingStops.map((s) => s.coords),
-			true,
-			bearingDeg
-		);
-		if (routeData) tracking.updatePlannedRoute(routeData.coords);
-		else warnOffRouteOffline();
+		rerouting = true;
+		try {
+			const routeData = await route.mapRef.drawRoute(
+				position,
+				route.destCoords,
+				pendingStops.map((s) => s.coords),
+				true,
+				bearingDeg
+			);
+			if (routeData && tracking.active) {
+				weatherWatch.reset();
+				tracking.updatePlannedRoute(routeData.coords);
+			}
+		} finally {
+			rerouting = false;
+		}
 	}
 
 	function beginTracking() {
 		vibrateHeavy();
-		following = true;
-		offlineRerouteNoticeAt = 0;
 		route.lockSelectedRoute();
 		tracking.start({
 			plannedRoute: route.routeCoords,
@@ -270,14 +229,6 @@
 			}
 		});
 		mobile.setTab('map');
-		if (tracking.currentPosition) {
-			route.mapRef?.followPosition(
-				tracking.currentPosition,
-				undefined,
-				routeAheadBearing(tracking.currentPosition),
-				tracking.speedKmh
-			);
-		}
 	}
 
 	function startTracking() {
@@ -395,6 +346,12 @@
 		await saveSummary();
 	}
 
+	let weatherSearch = $derived(
+		route.planning || route.weatherLoading
+			? { planning: route.planning, origin: route.originLabel, destination: route.destLabel }
+			: null
+	);
+
 	let showRouteAlternatives = $derived(
 		route.routeOptions.length > 1 &&
 			!tracking.active &&
@@ -458,6 +415,7 @@
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
 						theme={theme.mode}
 						onAlternativeSelect={route.selectRouteOption}
+						onRoadPois={(pois) => (roadPois = pois)}
 					/>
 				{:catch}<p class="p-4 text-sm text-surface-300">
 						Não foi possível carregar este painel. Reabra o app para tentar novamente.
@@ -469,9 +427,19 @@
 						elapsed={tracking.elapsedFormatted()}
 						speedKmh={tracking.speedKmh}
 						onStop={stopTracking}
-					/>
-					{#if weatherWatch.ahead}
-						<WeatherAheadBanner ahead={weatherWatch.ahead} onDismiss={weatherWatch.dismiss} />
+					>
+						{#if rerouting || tracking.offRoute}
+							<span class="mt-1 text-xs font-medium text-amber-300" role="status">
+								{rerouting ? 'Recalculando rota' : 'Fora da rota'}
+							</span>
+						{/if}
+					</TrackingOverlay>
+					{#if settings.rideAlerts}
+						<RideAlert
+							road={roadAlert}
+							weather={weatherWatch.remaining(tracking.distanceKm)}
+							onDismiss={weatherWatch.dismiss}
+						/>
 					{/if}
 				{/if}
 
@@ -495,7 +463,7 @@
 					</div>
 				{/if}
 
-				{#if route.recalculating}
+				{#if route.recalculating && !tracking.active}
 					<div
 						class="pointer-events-none absolute inset-x-0 z-[600] flex justify-center"
 						style="top: {safeTop};"
@@ -515,7 +483,9 @@
 				{#if !connectivity.online}
 					<div
 						class="pointer-events-none absolute z-[650]"
-						style="top: {safeTop}; right: {safeRight};"
+						style={tracking.active
+							? `bottom: ${safeBottom}; left: ${safeLeft};`
+							: `top: ${safeTop}; right: ${safeRight};`}
 						transition:fade={transitions.quick}
 					>
 						<div
@@ -615,7 +585,7 @@
 				{:else}
 					<RouteWeather
 						points={route.weatherPoints}
-						loading={route.weatherLoading}
+						search={weatherSearch}
 						alerts={route.alerts}
 						score={route.score}
 						onSave={!route.routeSaved ? route.handleSaveRoute : undefined}
@@ -669,7 +639,7 @@
 					>
 						<RouteWeather
 							points={route.weatherPoints}
-							loading={route.weatherLoading}
+							search={weatherSearch}
 							alerts={route.alerts}
 							score={route.score}
 							mobile
@@ -700,8 +670,7 @@
 
 				{#if mobile.activeTab === 'profile' && auth.user}
 					<div
-						class="absolute inset-0 bottom-[52px] z-[500]"
-						style="padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right)"
+						class="absolute inset-0 bottom-[52px] z-[500] bg-surface-950"
 						transition:fly={transitions.panel}
 					>
 						{#await import('#lib/components/ProfilePanel.svelte')}<p
@@ -785,7 +754,7 @@
 				{#if mobile.searchOpen}
 					<MobileSearch
 						canSearch={route.canSearch}
-						loading={route.weatherLoading}
+						loading={!!weatherSearch}
 						onOriginSelect={(label, coords) => {
 							route.originLabel = label;
 							route.originCoords = coords;
@@ -826,7 +795,7 @@
 						mobile.setTab(tab);
 					}}
 					onSearchToggle={() => mobile.toggleSearch()}
-					hasWeather={route.weatherPoints.length > 0}
+					hasWeather={!!weatherSearch || route.weatherPoints.length > 0}
 				/>
 			{/if}
 		</div>

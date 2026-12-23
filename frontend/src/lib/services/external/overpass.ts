@@ -65,8 +65,44 @@ export type RoadPoiKind = 'traffic_signals' | 'stop' | 'speed_camera' | 'traffic
 
 export interface RoadPoi {
 	kind: RoadPoiKind;
+	isBump?: boolean;
 	lat: number;
 	lon: number;
+}
+
+// Share a rounded map area between nearby views. The margin overlaps the next
+// area so a rider approaching the boundary can still see the road ahead.
+export function roadPoiArea(lat: number, lon: number): string {
+	const y = Math.round(lat * 25) / 25;
+	const x = Math.round(lon * 25) / 25;
+	return [
+		Math.max(-90, y - 0.03),
+		Math.max(-180, x - 0.03),
+		Math.min(90, y + 0.03),
+		Math.min(180, x + 0.03)
+	]
+		.map((v) => v.toFixed(2))
+		.join(',');
+}
+
+export async function queryRoadArea(area: string): Promise<RoadPoi[] | null> {
+	const query =
+		`[out:json][timeout:10][bbox:${area}];(` +
+		`node["highway"~"^(traffic_signals|stop|speed_camera)$"];` +
+		`node["traffic_calming"];);out body 3000;`;
+	// Only send the public map cell to these mirrors, never the rider's path.
+	for (const url of [
+		'https://overpass.private.coffee/api/interpreter',
+		'https://maps.vk.com/osm/tools/overpass/api/interpreter'
+	]) {
+		try {
+			const data = await fetchOverpass(url, query, AbortSignal.timeout(12000));
+			return shapeRoadPois(data.elements);
+		} catch {
+			continue;
+		}
+	}
+	return null;
 }
 
 const MAX_ROAD_POIS = 400;
@@ -93,6 +129,9 @@ export function shapeRoadPois(elements: OverpassElement[]): RoadPoi[] {
 	return elements
 		.map((element) => ({
 			kind: poiKind(element.tags),
+			...(['bump', 'hump', 'table', 'cushion'].includes(element.tags?.traffic_calming ?? '')
+				? { isBump: true }
+				: {}),
 			lat: element.lat ?? element.center?.lat,
 			lon: element.lon ?? element.center?.lon
 		}))
@@ -136,8 +175,9 @@ async function fetchOverpass(
 		signal
 	});
 	if (!response.ok) throw new Error(`Overpass ${response.status}`);
-	const payload = (await response.json()) as { elements?: OverpassElement[] };
-	if (!Array.isArray(payload.elements)) throw new Error('Resposta inválida do Overpass');
+	const payload = (await response.json()) as { elements?: OverpassElement[]; remark?: string };
+	if (payload.remark || !Array.isArray(payload.elements))
+		throw new Error('Resposta inválida do Overpass');
 	return { elements: payload.elements };
 }
 

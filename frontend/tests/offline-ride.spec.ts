@@ -23,7 +23,7 @@ test('explains cold start and recovers after the connection returns', async ({ p
 	await expect(page.getByText('Sem conexão com a internet', { exact: true })).toBeHidden();
 });
 
-async function prepareRide(page: Page) {
+async function prepareRide(page: Page, native = false) {
 	const errors: string[] = [];
 	const ids: string[] = [];
 	const payloads: Record<string, unknown>[] = [];
@@ -137,6 +137,7 @@ async function prepareRide(page: Page) {
 	});
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	if (native) return { errors, ids, payloads };
 	await page.waitForFunction(() => (window as any).gpsCallbacks.size === 2);
 	await page.evaluate(() => {
 		for (const lat of [-27.5, -27.495, -27.49]) (window as any).sendGps(lat);
@@ -300,4 +301,100 @@ test('the connection notice can be closed', async ({ page }) => {
 	await expect(notice).toBeVisible();
 	await page.getByRole('button', { name: 'Fechar aviso de conexão' }).click();
 	await expect(notice).toBeHidden();
+});
+
+test('offline navigation keeps the camera, rider and moving trail in sync', async ({ page }) => {
+	const { errors } = await prepareRide(page);
+	const rider = page.locator('.map-rider-marker');
+	const canvas = page.locator('.maplibregl-canvas');
+	const bounds = (await canvas.boundingBox())!;
+	const center = bounds.y + bounds.height / 2;
+	await expect
+		.poll(async () => Math.abs(Number(await riderMarkerOffset(page)) - center))
+		.toBeLessThan(1);
+	await page.waitForTimeout(1500);
+
+	const samples = await page.evaluate(async () => {
+		const rider = document.querySelector('.map-rider-marker')!;
+		const origin = document.querySelector('.map-endpoint-marker--origin')!;
+		const trail = document.querySelector('.ride-trail') as SVGPolylineElement;
+		const positions: number[][] = [];
+		const started = performance.now();
+		(window as any).sendGps(-27.4902);
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(function frame(now) {
+				const box = rider.getBoundingClientRect();
+				const tip = trail.points.getItem(trail.points.length - 1);
+				positions.push([box.top + box.height / 2, origin.getBoundingClientRect().top, tip.y]);
+				if (now - started < 950) requestAnimationFrame(frame);
+				else resolve();
+			})
+		);
+		return positions;
+	});
+	expect(samples.length).toBeGreaterThan(4);
+	expect(new Set(samples.map((sample) => sample[1])).size).toBeGreaterThan(3);
+	for (const [riderY, , trailY] of samples) {
+		expect(Math.abs(riderY - center)).toBeLessThan(1);
+		expect(Math.abs(trailY - bounds.height / 2)).toBeLessThan(1);
+	}
+	await page.getByTitle('Ver rota inteira').click();
+	await expect.poll(async () => Number(await riderMarkerOffset(page))).toBeLessThan(center - 20);
+	await page.getByTitle('Zoom na sua posição').click();
+	await expect
+		.poll(async () => Math.abs(Number(await riderMarkerOffset(page)) - center))
+		.toBeLessThan(1);
+	await expect(rider).toHaveCount(1);
+	expect(errors).toEqual([]);
+});
+
+test('Android starts both location feeds offline and removes them on stop', async ({ page }) => {
+	await page.addInitScript(() => {
+		const state = window as any;
+		state.androidBridge = {};
+		state.feeds = new Map();
+		let id = 0;
+		state.Capacitor = {
+			PluginHeaders: [
+				{
+					name: 'BackgroundGeolocation',
+					methods: [
+						{ name: 'addWatcher', rtype: 'callback' },
+						{ name: 'removeWatcher', rtype: 'promise' }
+					]
+				},
+				{
+					name: 'Geolocation',
+					methods: [
+						{ name: 'watchPosition', rtype: 'callback' },
+						{ name: 'clearWatch', rtype: 'promise' }
+					]
+				}
+			],
+			nativeCallback(plugin: string, method: string, options: unknown, callback: Function) {
+				const key = String(++id);
+				state.feeds.set(key, { plugin, callback, options });
+				return key;
+			},
+			async nativePromise(plugin: string, method: string, options: { id: string }) {
+				state.feeds.delete(options.id);
+			}
+		};
+	});
+	const { errors } = await prepareRide(page, true);
+	await page.waitForFunction(() => (window as any).feeds.size === 3);
+	await page.evaluate(() => {
+		const feeds = [...(window as any).feeds.values()];
+		const background = feeds.find((f) => f.plugin === 'BackgroundGeolocation');
+		const assist = feeds.find((f) => f.options.interval === 500);
+		const time = Date.now();
+		const coords = { latitude: -27.5, longitude: -48.5, speed: 12, accuracy: 5 };
+		background.callback({ ...coords, time });
+		assist.callback({ coords: { ...coords, latitude: -27.499 }, timestamp: time + 1000 });
+		background.callback({ ...coords, time: time + 1050 });
+	});
+	await expect(page.getByText('0.1', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Encerrar rota', exact: true }).click();
+	await page.waitForFunction(() => (window as any).feeds.size === 1);
+	expect(errors).toEqual([]);
 });

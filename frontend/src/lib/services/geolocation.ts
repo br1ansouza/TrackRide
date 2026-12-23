@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import type {
 	BackgroundGeolocationPlugin,
 	Location,
@@ -5,14 +6,11 @@ import type {
 } from '@capacitor-community/background-geolocation';
 import type { LatLng } from './routing';
 
-let bgPlugin: BackgroundGeolocationPlugin | null = null;
-
-async function getBackgroundGeolocation(): Promise<BackgroundGeolocationPlugin> {
-	if (!bgPlugin) {
-		const { registerPlugin } = await import('@capacitor/core');
-		bgPlugin = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
-	}
-	return bgPlugin;
+// Capacitor proxies expose arbitrary methods, including "then". Returning the
+// proxy from an async function would leave the watcher waiting on a native then().
+let bg: BackgroundGeolocationPlugin | undefined;
+function backgroundPlugin(): BackgroundGeolocationPlugin {
+	return (bg ??= registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation'));
 }
 
 export interface GeoFix {
@@ -52,7 +50,6 @@ function toFix(pos: PositionLike): GeoFix {
 let watchId: string | number | null = null;
 let bgWatcherId: string | null = null;
 let backgroundWebWatchId: number | null = null;
-let backgroundFallbackId: string | null = null;
 let backgroundAssistId: string | null = null;
 let backgroundGeneration = 0;
 
@@ -94,7 +91,11 @@ export function getLastPosition(maxAgeMs: number = LAST_POSITION_MAX_AGE_MS): La
 
 function savePosition(coords: LatLng): void {
 	const stored: StoredPosition = { coords, savedAt: Date.now() };
-	localStorage.setItem(LAST_POSITION_KEY, JSON.stringify(stored));
+	try {
+		localStorage.setItem(LAST_POSITION_KEY, JSON.stringify(stored));
+	} catch {
+		// A full cache must not interrupt live location updates.
+	}
 }
 
 function geoError(code: number): string {
@@ -214,9 +215,20 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 	}
 	await requestNotificationPermission();
 	if (generation !== backgroundGeneration) return;
+	// The satellite and fused feeds can report the same observation with
+	// slightly different times/coordinates. Keep one fix per burst.
+	let latest = -Infinity;
+	function receive(fix: GeoFix) {
+		if (generation !== backgroundGeneration || fix.timestamp - latest < 250) return;
+		latest = fix.timestamp;
+		savePosition(fix.coords);
+		callbacks.onPosition(fix);
+	}
+
+	// Start independently so a delayed background service cannot block the map.
+	void startAssistWatch(generation, receive, callbacks.onError);
 	try {
-		const bg = await getBackgroundGeolocation();
-		const id = await bg.addWatcher(
+		const id = await backgroundPlugin().addWatcher(
 			{
 				backgroundMessage: 'Rota em andamento',
 				backgroundTitle: 'TrackRide',
@@ -238,59 +250,50 @@ export async function startBackgroundWatch(callbacks: GeoCallbacks): Promise<voi
 					bearingDeg: location.bearing,
 					timestamp: location.time ?? Date.now()
 				};
-				savePosition(fix.coords);
-				callbacks.onPosition(fix);
+				receive(fix);
 			}
 		);
 		if (generation !== backgroundGeneration) {
-			await bg.removeWatcher({ id });
+			await backgroundPlugin().removeWatcher({ id });
 			return;
 		}
 		bgWatcherId = id;
-		await startAssistWatch(generation, callbacks);
 	} catch {
-		if (generation !== backgroundGeneration) return;
-		try {
-			const { Geolocation } = await import('@capacitor/geolocation');
-			const id = await Geolocation.watchPosition(NATIVE_WATCH_OPTIONS, (pos, err) => {
-				if (generation !== backgroundGeneration) return;
-				if (err || !pos) {
-					callbacks.onError('Não foi possível rastrear sua localização.');
-					return;
-				}
-				const fix = toFix(pos);
-				savePosition(fix.coords);
-				callbacks.onPosition(fix);
-			});
-			if (generation !== backgroundGeneration) await Geolocation.clearWatch({ id });
-			else backgroundFallbackId = id;
-		} catch {
-			callbacks.onError('Não foi possível rastrear sua localização.');
-		}
+		// The foreground watch continues even if the service is unavailable.
+		if (generation === backgroundGeneration)
+			callbacks.onError('GPS em segundo plano indisponível.');
 	}
 }
 
-async function startAssistWatch(generation: number, callbacks: GeoCallbacks): Promise<void> {
+async function startAssistWatch(
+	generation: number,
+	receive: GeoCallbacks['onPosition'],
+	onError: GeoCallbacks['onError']
+) {
 	try {
 		const { Geolocation } = await import('@capacitor/geolocation');
-		const id = await Geolocation.watchPosition(NATIVE_WATCH_OPTIONS, (pos, err) => {
-			if (generation !== backgroundGeneration || err || !pos) return;
-			const fix = toFix(pos);
-			savePosition(fix.coords);
-			callbacks.onPosition(fix);
-		});
+		if (generation !== backgroundGeneration) return;
+		const id = await Geolocation.watchPosition(
+			{ ...NATIVE_WATCH_OPTIONS, interval: 500, minimumUpdateInterval: 400 },
+			(pos, err) => {
+				if (generation !== backgroundGeneration) return;
+				if (pos && !err) receive(toFix(pos));
+				else if (bgWatcherId === null) onError('Não foi possível rastrear sua localização.');
+			}
+		);
 		if (generation !== backgroundGeneration) await Geolocation.clearWatch({ id });
 		else backgroundAssistId = id;
-	} catch {}
+	} catch {
+		if (generation === backgroundGeneration && bgWatcherId === null)
+			onError('Não foi possível rastrear sua localização.');
+	}
 }
 
 export async function stopBackgroundWatch(): Promise<void> {
 	++backgroundGeneration;
 	const id = bgWatcherId;
-	const fallbackId = backgroundFallbackId;
 	const assistId = backgroundAssistId;
 	bgWatcherId = null;
-	backgroundFallbackId = null;
 	backgroundAssistId = null;
 	if (backgroundWebWatchId !== null) {
 		navigator.geolocation.clearWatch(backgroundWebWatchId);
@@ -298,15 +301,13 @@ export async function stopBackgroundWatch(): Promise<void> {
 	}
 	if (id !== null) {
 		try {
-			const bg = await getBackgroundGeolocation();
-			await bg.removeWatcher({ id });
+			await backgroundPlugin().removeWatcher({ id });
 		} catch {}
 	}
-	for (const watchId of [fallbackId, assistId]) {
-		if (watchId === null) continue;
+	if (assistId !== null) {
 		try {
 			const { Geolocation } = await import('@capacitor/geolocation');
-			await Geolocation.clearWatch({ id: watchId });
+			await Geolocation.clearWatch({ id: assistId });
 		} catch {}
 	}
 }

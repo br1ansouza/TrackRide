@@ -1,6 +1,9 @@
+import { rideStatus } from './rideStatus.svelte';
 import type { LatLng } from '#lib/services/routing.js';
 import { RideStatsRecorder } from '#lib/services/rideStats.js';
-import { calculateBearing, haversineM } from '#lib/utils/mapHelpers.js';
+import type { NavigationFix } from '#lib/utils/navigationMotion.js';
+import { bearingAlongPath, calculateBearing, haversineM } from '#lib/utils/mapHelpers.js';
+import type { RoadPosition } from '#lib/utils/roadAhead.js';
 import { snapToPath } from '#lib/utils/geoMath.js';
 import {
 	getLastPosition,
@@ -36,9 +39,9 @@ export interface TrackingOptions {
 const APPROACH_ARRIVAL_M = 50;
 
 export function useTracking() {
-	let active = $state(false);
+	let offRoute = $state(false);
 	let gpsLost = $state(false);
-	let trackedPath = $state<LatLng[]>([]);
+	let trackedPath: LatLng[] = [];
 	let currentPosition = $state<LatLng | null>(null);
 	let startTime = $state<number>(0);
 	let elapsed = $state(0);
@@ -53,8 +56,12 @@ export function useTracking() {
 	let plannedRoute: LatLng[] = [];
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
 	let snapIndex = 0;
-	let snappedPosition = $state<LatLng | null>(null);
-	let displayPath = $state<LatLng[]>([]);
+	let roadPosition = $state.raw<RoadPosition | null>(null);
+	let snappedPosition = $state.raw<LatLng | null>(null);
+	let displayPath: LatLng[] = [];
+	let displayIndex: number | null = null;
+	let navigation = $state.raw<NavigationFix | null>(null);
+	let approachRoute: LatLng[] = [];
 	let offRouteSince = 0;
 	let offRouteFixes = 0;
 	let offRouteAnchor: LatLng | null = null;
@@ -88,12 +95,16 @@ export function useTracking() {
 
 		const snap = snapToPath(plannedRoute, fix.coords, snapIndex);
 		snapIndex = snap.index;
+		if (snap.distanceM <= ACCURACY_DISTANCE_M && (fix.accuracyM ?? 0) <= ACCURACY_DISTANCE_M) {
+			roadPosition = { index: snap.index, point: snap.point, speedMs: targetSpeedMs };
+		}
 
 		const now = Date.now();
 		const threshold = offRouteThreshold(fix);
-		snappedPosition = snap.distanceM <= threshold ? snap.point : fix.coords;
+		snappedPosition = snap.distanceM <= threshold ? snap.point : null;
 
 		if (snap.distanceM <= threshold) {
+			offRoute = false;
 			resetOffRoute();
 			return;
 		}
@@ -136,6 +147,7 @@ export function useTracking() {
 	function fireReroute(fix: GeoFix, now: number) {
 		if (now - lastRerouteAt < REROUTE_COOLDOWN_MS) return;
 		lastRerouteAt = now;
+		offRoute = true;
 		resetOffRoute();
 		onReroute?.(fix.coords, headingOf(fix));
 	}
@@ -154,11 +166,69 @@ export function useTracking() {
 		return snap.distanceM <= offRouteThreshold(fix) ? snap.point : fix.coords;
 	}
 
+	function updateNavigation(fix: GeoFix, moved: boolean) {
+		let position = snappedPosition ?? fix.coords;
+		if (
+			navigation &&
+			!moved &&
+			targetSpeedMs === 0 &&
+			haversineM(navigation.position, position) < MIN_STEP_M
+		) {
+			position = navigation.position;
+		}
+		const previous = displayPath.at(-1);
+		const index = snappedPosition ? snapIndex : null;
+		let bearing = navigation?.bearing;
+		if (targetSpeedMs > 0) {
+			// Slow riding may cover less than five metres per fix.
+			for (let i = displayPath.length - 1; i >= Math.max(0, displayPath.length - 8); i--) {
+				if (haversineM(displayPath[i], position) < 5) continue;
+				bearing = calculateBearing(displayPath[i], position);
+				break;
+			}
+		}
+		if (bearing === undefined || !displayPath.length) {
+			bearing =
+				bearingAlongPath(inApproach ? approachRoute : plannedRoute, position) ??
+				fix.bearingDeg ??
+				0;
+		}
+
+		if (moved) {
+			// Follow the road between successive projections without joining distant
+			// branches of a loop, or stitching an old route onto a reroute.
+			if (
+				previous &&
+				index !== null &&
+				displayIndex !== null &&
+				index > displayIndex &&
+				index - displayIndex <= 80
+			) {
+				const bends = plannedRoute.slice(displayIndex + 1, index + 1);
+				let length = haversineM(bends.at(-1)!, position);
+				for (let i = 0; i < bends.length; i++)
+					length += haversineM(bends[i - 1] ?? previous, bends[i]);
+				if (length <= 2 * haversineM(previous, position) + 5) displayPath.push(...bends);
+			}
+			displayIndex = index;
+			displayPath.push(position);
+		}
+		navigation = {
+			position,
+			bearing,
+			speedKmh: targetSpeedMs * 3.6,
+			timestamp: fix.timestamp,
+			path: displayPath
+		};
+	}
+
 	function addPoint(fix: GeoFix) {
-		if (lastFix && fix.timestamp < lastFix.timestamp) return;
+		if (!rideStatus.active || (navigation && fix.timestamp < navigation.timestamp)) return;
+		roadPosition = null;
 		if (fix.accuracyM !== null && fix.accuracyM > ACCURACY_REJECT_M) {
 			currentPosition = fix.coords;
 			snappedPosition = snapForDisplay(fix);
+			updateNavigation(fix, false);
 			lastFixAt = Date.now();
 			gpsLost = false;
 			return;
@@ -179,7 +249,7 @@ export function useTracking() {
 			const preciseEnough = fix.accuracyM === null || fix.accuracyM <= ACCURACY_DISTANCE_M;
 			if (d >= MIN_STEP_M && preciseEnough && targetSpeedMs >= STOPPED_MS) {
 				distanceM += d;
-				trackedPath = [...trackedPath, fix.coords];
+				trackedPath.push(fix.coords);
 				moved = true;
 			}
 		}
@@ -192,7 +262,7 @@ export function useTracking() {
 		snappedPosition = null;
 		checkOffRoute(fix);
 
-		if (moved) displayPath = [...displayPath, snappedPosition ?? fix.coords];
+		updateNavigation(fix, moved);
 	}
 
 	function tickSpeed() {
@@ -203,10 +273,13 @@ export function useTracking() {
 	}
 
 	function start(options?: TrackingOptions) {
-		active = true;
+		rideStatus.active = true;
+		offRoute = false;
 		gpsLost = false;
 		trackedPath = [];
 		displayPath = [];
+		navigation = null;
+		displayIndex = null;
 		snappedPosition = null;
 		distanceM = 0;
 		speedMs = 0;
@@ -221,14 +294,21 @@ export function useTracking() {
 		resetOffRoute();
 		plannedRoute = options?.plannedRoute ?? [];
 		onReroute = options?.onReroute ?? null;
-		inApproach = !!options?.approachRoute?.length;
+		approachRoute = options?.approachRoute ?? [];
+		inApproach = approachRoute.length > 0;
 		routeOrigin = options?.routeOrigin ?? null;
 		onApproachComplete = options?.onApproachComplete ?? null;
 
-		const cached = getLastPosition();
+		const cached = getLastPosition(15000);
 		if (cached) {
 			currentPosition = cached;
-			trackedPath = [cached];
+			navigation = {
+				position: cached,
+				bearing: bearingAlongPath(inApproach ? approachRoute : plannedRoute, cached) ?? 0,
+				speedKmh: 0,
+				timestamp: 0,
+				path: displayPath
+			};
 		}
 
 		timerInterval = setInterval(() => {
@@ -246,7 +326,10 @@ export function useTracking() {
 	}
 
 	function updatePlannedRoute(route: LatLng[]) {
+		roadPosition = null;
 		plannedRoute = route;
+		offRoute = false;
+		displayIndex = null;
 		snapIndex = 0;
 		resetOffRoute();
 	}
@@ -264,9 +347,12 @@ export function useTracking() {
 			stats: statsRecorder?.finish(Date.now(), distanceM) ?? null
 		};
 		statsRecorder = null;
-		active = false;
+		rideStatus.active = false;
+		roadPosition = null;
 		trackedPath = [];
 		displayPath = [];
+		navigation = null;
+		displayIndex = null;
 		snappedPosition = null;
 		currentPosition = null;
 		distanceM = 0;
@@ -275,6 +361,7 @@ export function useTracking() {
 		lastFix = null;
 		elapsed = 0;
 		plannedRoute = [];
+		approachRoute = [];
 		onReroute = null;
 		inApproach = false;
 		routeOrigin = null;
@@ -294,7 +381,10 @@ export function useTracking() {
 
 	return {
 		get active() {
-			return active;
+			return rideStatus.active;
+		},
+		get offRoute() {
+			return offRoute;
 		},
 		get gpsLost() {
 			return gpsLost;
@@ -302,8 +392,11 @@ export function useTracking() {
 		get trackedPath() {
 			return trackedPath;
 		},
-		get displayPath() {
-			return displayPath;
+		get navigation() {
+			return navigation;
+		},
+		get roadPosition() {
+			return gpsLost || offRoute ? null : roadPosition;
 		},
 		get snappedPosition() {
 			return snappedPosition;

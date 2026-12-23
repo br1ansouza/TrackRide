@@ -60,9 +60,16 @@ async function openApp(page: Page) {
 		return request.fulfill({
 			json: {
 				version: 8,
-				sources: {},
+				sources: {
+					credits: {
+						type: 'geojson',
+						attribution: 'OpenStreetMap',
+						data: { type: 'FeatureCollection', features: [] }
+					}
+				},
 				layers: [
-					{ id: 'background', type: 'background', paint: { 'background-color': background } }
+					{ id: 'background', type: 'background', paint: { 'background-color': background } },
+					{ id: 'credits', type: 'circle', source: 'credits' }
 				]
 			},
 			headers: cors
@@ -186,4 +193,170 @@ test('the chosen theme survives a reload and the automatic option follows the de
 	await page.goto('/login');
 	expect(await themeMode(page)).toBe('light');
 	expect(errors).toEqual([]);
+});
+
+test('the landscape profile covers the map behind both display cutouts', async ({ page }) => {
+	await page.setViewportSize({ width: 844, height: 390 });
+	await openApp(page);
+	const session = await page.context().newCDPSession(page);
+	await session.send('Emulation.setSafeAreaInsetsOverride', {
+		insets: { left: 36, right: 24, top: 22, bottom: 12 }
+	});
+	await page.getByRole('button', { name: 'Perfil', exact: true }).click();
+	const profile = page.locator('.profile-page');
+	await expect(profile).toBeVisible();
+	await expect(page.locator('.profile-scroll')).toHaveCSS('padding-left', '36px');
+	await expect
+		.poll(
+			async () => {
+				const bounds = await profile.boundingBox();
+				return bounds && [bounds.x, bounds.y, bounds.width];
+			},
+			{ timeout: 3000 }
+		)
+		.toEqual([0, 0, 844]);
+});
+
+test('riding mode moves on tap, persists after success and rolls back after error', async ({
+	page
+}) => {
+	const { errors } = await openApp(page);
+	await page.getByRole('button', { name: 'Perfil', exact: true }).click();
+	const group = page.getByRole('group', { name: 'Preferência de pilotagem' });
+	const sport = group.getByRole('button', { name: 'Esportivo' });
+	const calm = group.getByRole('button', { name: 'Tranquilo' });
+	let resolveSave!: () => void;
+	const save = new Promise<void>((resolve) => (resolveSave = resolve));
+	await page.route('**/auth/profile', async (request) => {
+		if (request.request().method() === 'OPTIONS')
+			return request.fulfill({ status: 204, headers: cors });
+		await save;
+		const choice = request.request().postDataJSON().riding_preference;
+		return request.fulfill({
+			status: choice === 'calm' ? 422 : 200,
+			json: { user: { ...user, riding_preference: choice } },
+			headers: cors
+		});
+	});
+	await sport.click();
+	await expect(sport).toHaveAttribute('aria-pressed', 'true');
+	await expect(group).toHaveAttribute('aria-busy', 'true');
+	await expect(group.locator('.slider')).toHaveCSS('transition-property', /transform/);
+	resolveSave();
+	await expect(group).toHaveAttribute('aria-busy', 'false');
+	await expect(sport).toHaveAttribute('aria-pressed', 'true');
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await calm.click();
+	await expect(page.getByText('Não foi possível atualizar a preferência.')).toBeVisible();
+	await expect(sport).toHaveAttribute('aria-pressed', 'true');
+	expect(errors).toEqual([]);
+});
+
+test('one switch disables ride alerts across reloads', async ({ page }) => {
+	const { errors } = await openApp(page);
+	const profile = page.getByRole('button', { name: 'Perfil', exact: true });
+	const toggle = page.getByRole('switch', { name: 'Alertas durante o percurso' });
+	await profile.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	await expect(page.getByText('Testar alertas')).toHaveCount(0);
+	await toggle.click();
+	await page.reload();
+	await profile.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await page.getByRole('button', { name: 'Mapa', exact: true }).click();
+	await page.route('**/api/road-pois**', (request) =>
+		request.fulfill({ json: [{ kind: 'stop', lat: -27.0005, lon: -48.5 }] })
+	);
+	await page.context().grantPermissions(['geolocation']);
+	await page.context().setGeolocation({ latitude: -27, longitude: -48.5, accuracy: 5 });
+	await planRoute(page);
+	let requests = 0;
+	await page.route('**/api/forecast**', (request) => {
+		requests++;
+		return request.fulfill({ json: forecast });
+	});
+	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	await expect(page.getByText('00:01', { exact: true })).toBeVisible();
+	await expect(page.locator('.glow')).toHaveCount(0);
+	expect(requests).toBe(0);
+	expect(errors).toEqual([]);
+});
+
+test('a nearby sign takes priority over rain until the rider passes it', async ({ page }) => {
+	await page.addInitScript(() => {
+		const callbacks = new Set<PositionCallback>();
+		navigator.geolocation.watchPosition = (callback) => {
+			callbacks.add(callback);
+			return callbacks.size;
+		};
+		window.addEventListener('test-gps', (event) => {
+			const latitude = (event as CustomEvent<number>).detail;
+			for (const callback of callbacks)
+				callback({
+					timestamp: Date.now(),
+					coords: { latitude, longitude: -48.5, speed: 10, accuracy: 5, heading: 180 }
+				} as GeolocationPosition);
+		});
+	});
+	const { errors } = await openApp(page);
+	await page.route('**/api/road-pois**', (request) =>
+		request.fulfill({
+			json: [
+				{ kind: 'traffic_calming', isBump: true, lat: -27.0015, lon: -48.5 },
+				{ kind: 'stop', lat: -27.0035, lon: -48.5 },
+				{ kind: 'speed_camera', lat: -27.0055, lon: -48.5 }
+			]
+		})
+	);
+	await page.route('**/api/forecast**', (request) =>
+		request.fulfill({
+			json: {
+				...forecast,
+				list: [{ ...forecast.list[0], rain: { '3h': 4 } }]
+			}
+		})
+	);
+	await page.route('**/api/fuel-stations**', (request) => request.fulfill({ json: [] }));
+	await planRoute(page);
+	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	const sendGps = (lat: number) =>
+		page.evaluate((detail) => {
+			window.dispatchEvent(new CustomEvent('test-gps', { detail }));
+		}, lat);
+	await expect(page.getByRole('button', { name: 'Encerrar rota' })).toBeVisible();
+	await sendGps(-27);
+	const rain = page.getByRole('button', { name: /Chuva.*km/ });
+	await expect(rain).toBeVisible();
+	const glow = page.locator('.glow');
+	await expect(glow).toHaveCSS('animation-duration', '7s');
+	await sendGps(-27.001);
+	await expect(glow).toHaveCSS('animation-duration', '4s');
+	await expect(rain).toBeHidden();
+	await expect(page.getByText('Lombada', { exact: true })).toBeVisible();
+	await expect(page.getByText('55 m', { exact: true })).toBeVisible();
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await sendGps(-27.003);
+	await expect(page.getByText('Pare', { exact: true })).toBeVisible();
+	await expect(glow).toHaveCSS('animation-duration', '4s');
+	await sendGps(-27.005);
+	await expect(page.getByText('Radar', { exact: true })).toBeVisible();
+	await expect(glow).toHaveCSS('animation-duration', '7s');
+	await sendGps(-27.006);
+	await expect(page.getByText('Lombada', { exact: true })).toBeHidden();
+	await rain.click();
+	await page.getByRole('button', { name: 'Dispensar' }).click();
+	await expect(rain).toBeHidden();
+	expect(errors).toEqual([]);
+});
+
+test('map credits start compact and can be opened and closed', async ({ page }) => {
+	await openApp(page);
+	const button = page.getByLabel('Créditos do mapa');
+	await expect(button).toBeVisible();
+	const credit = page.getByText('OpenStreetMap');
+	await expect(credit).toBeHidden();
+	await button.click();
+	await expect(credit).toBeVisible();
+	await button.click();
+	await expect(credit).toBeHidden();
 });

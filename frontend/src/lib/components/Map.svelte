@@ -11,21 +11,29 @@
 		withOverlays,
 		type ConditionKind
 	} from '#lib/utils/mapTheme.js';
+	import { isStandaloneBuild } from '#lib/utils/platform.js';
 	import { safeTop } from '#lib/utils/safeArea.js';
 	import {
 		toLngLat,
 		toLineCoords,
 		boundsFromCoords,
-		calculateBearing,
 		closestRouteIndex
 	} from '#lib/utils/mapHelpers.js';
 	import { fetchRoute, fetchRoutes, type LatLng, type RouteData } from '#lib/services/routing.js';
 	import type { WeatherPoint } from '#lib/services/weather.js';
-	import type { RoadPoi } from '#lib/services/external/overpass.js';
+	import { fetchRoadPois } from '#lib/services/gateway.js';
+	import { roadPoisOnRoute } from '#lib/utils/roadPoiFilter.js';
+	import { roadPoiArea, type RoadPoi } from '#lib/services/external/overpass.js';
 	import { classifyPoint } from '#lib/services/alerts.js';
 	import { toaster } from '#lib/stores/toaster.js';
 	import { watchPosition, clearWatch, getLastPosition } from '#lib/services/geolocation.js';
 	import { registerOfflineProtocol, prepareMapStyle } from '#lib/services/offlineTiles.js';
+	import {
+		NavigationMotion,
+		interpolatePosition,
+		turnDelta,
+		type NavigationFix
+	} from '#lib/utils/navigationMotion.js';
 	import { MapMarkerController } from '#lib/utils/mapMarkerController.js';
 	import { MapRouteAlternatives } from '#lib/utils/mapRouteAlternatives.js';
 	import { registerRoadPoiIcons, roadPoiPriority } from '#lib/utils/mapPoiIcons.js';
@@ -33,10 +41,12 @@
 	let {
 		controlsVisible = true,
 		theme = 'dark',
-		onAlternativeSelect
+		onAlternativeSelect,
+		onRoadPois
 	}: {
 		controlsVisible?: boolean;
 		theme?: ThemeMode;
+		onRoadPois?: (pois: RoadPoi[]) => void;
 		onAlternativeSelect?: (routeIndex: number) => void;
 	} = $props();
 
@@ -65,14 +75,41 @@
 		[120, 48]
 	];
 
-	const FOLLOW_DURATION_MS = 1000;
+	const RECENTER_MS = 750;
+	// Android reports reduced motion when its animation scales are zero.
+	// Keep spatial context only for the two explicit pre-ride camera controls.
+	const PLANNING_ZOOM = {
+		essential: isStandaloneBuild,
+		duration: 1050,
+		easing: (t: number) => t * t * (3 - 2 * t)
+	};
+	const TRAIL_BATCH = 16;
+	let following = true;
+	let motion: NavigationMotion | null = null;
+	let animation = 0;
+	let recenter: {
+		start: number;
+		center: LatLng;
+		bearing: number;
+		pitch: number;
+		zoom: number;
+	} | null = null;
+	let trail: SVGPolylineElement;
+	let trailStart = 0;
+	let trailPath: LatLng[] = [];
 	const FIT_PADDING_WITH_ALTERNATIVES = { top: 130, bottom: 130, left: 40, right: 40 };
 
-	let navigating = false;
+	let navigating = $state(false);
 	let drawnRouteCoords: LatLng[] = [];
 	let routeAlternatives: MapRouteAlternatives | null = null;
 	let drawVersion = 0;
+	const ROAD_POI_ZOOM = 13;
+	const STREET_ZOOM = 16;
+	let roadArea = '';
+	let roadRetryAt = 0;
+	let roadVersion = 0;
 	let appliedTheme: ThemeMode = 'dark';
+	let missingBase = false;
 	let themeVersion = 0;
 
 	function widthByZoom(
@@ -96,6 +133,7 @@
 	}
 
 	let weatherMarkerEls: maplibregl.Marker[] = [];
+	let weatherStep = 0;
 	let trackedSourceAdded = false;
 
 	const emptyLine = () => ({
@@ -107,6 +145,10 @@
 	const emptyCollection = () => ({ type: 'FeatureCollection' as const, features: [] });
 
 	function clearRouteConditions() {
+		roadVersion++;
+		roadArea = '';
+		onRoadPois?.([]);
+		roadRetryAt = 0;
 		(map?.getSource('conditions') as maplibregl.GeoJSONSource | undefined)?.setData(
 			emptyCollection()
 		);
@@ -125,7 +167,8 @@
 		let cleanup: (() => void) | null = null;
 
 		(async () => {
-			const { style, mode } = await prepareMapStyle(theme);
+			const { style, mode, missingBase: missing } = await prepareMapStyle(theme);
+			missingBase = !!missing;
 			if (disposed) return;
 			appliedTheme = mode;
 
@@ -135,6 +178,7 @@
 				style,
 				center: lastPos ? toLngLat(lastPos) : [-51.9253, -14.235],
 				zoom: lastPos ? 13 : 4,
+				locale: { 'AttributionControl.ToggleAttribution': 'Créditos do mapa' },
 				attributionControl: false
 			});
 			markerController = new MapMarkerController(map);
@@ -143,12 +187,15 @@
 				onAlternativeSelect?.(routeIndex)
 			);
 			routeAlternatives.setEnabled(!navigating);
-			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
-			map.on('load', () => {
+			map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+			map.once('load', collapseCredits);
+			map.once('style.load', () => {
 				addEmptySources();
 				resolveReady();
 			});
 			map.on('zoom', updateWeatherVisibility);
+			map.on('move', renderTrail);
+			map.on('moveend', () => checkRoadArea());
 
 			const resizeObserver = new ResizeObserver(() => map?.resize());
 			resizeObserver.observe(mapContainer);
@@ -164,7 +211,7 @@
 					clearTimeout(gpsTimeout);
 					markerController?.updateRider(coords, fix.accuracyM);
 					markerController?.updateOriginVisibility(coords);
-					if (!hasInitialPosition) {
+					if (!hasInitialPosition && !navigating && !drawnRouteCoords.length) {
 						map.flyTo({ center: toLngLat(coords), zoom: 13 });
 						hasInitialPosition = true;
 					}
@@ -177,7 +224,9 @@
 
 			cleanup = () => {
 				clearTimeout(gpsTimeout);
+				roadVersion++;
 				resizeObserver.disconnect();
+				resetMotion();
 				clearWatch();
 				markerController?.destroy();
 				markerController = null;
@@ -194,19 +243,21 @@
 		};
 	});
 
-	async function applyTheme(mode: ThemeMode) {
+	async function applyTheme(mode: ThemeMode, retry = false) {
 		await mapReady;
-		if (!map || mode === appliedTheme) return;
+		if (!map || (mode === appliedTheme && !retry)) return;
 		const version = ++themeVersion;
 		const prepared = await prepareMapStyle(mode);
 		if (!map || version !== themeVersion) return;
-		if (prepared.mode !== mode) {
+		if (prepared.missingBase && retry) return;
+		if (prepared.mode !== mode || (prepared.missingBase && !missingBase)) {
 			toaster.warning({
 				title: 'Mapa claro indisponível',
 				description: 'Conecte-se à internet uma vez para baixar o mapa claro.'
 			});
 			return;
 		}
+		missingBase = !!prepared.missingBase;
 		appliedTheme = mode;
 		const scope = map.getContainer();
 		map.setStyle(prepared.style, {
@@ -286,7 +337,7 @@
 			id: 'road-pois-symbol',
 			type: 'symbol',
 			source: 'road-pois',
-			minzoom: 13,
+			minzoom: ROAD_POI_ZOOM,
 			layout: {
 				'icon-image': ['concat', 'road-poi-', ['get', 'kind']],
 				'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.58, 18, 0.9],
@@ -295,7 +346,7 @@
 				'symbol-sort-key': ['get', 'priority']
 			}
 		});
-		map.addSource('tracked', { type: 'geojson', data: emptyLine() });
+		map.addSource('tracked', { type: 'geojson', data: emptyCollection() });
 		map.addLayer({
 			id: 'tracked-line',
 			type: 'line',
@@ -341,6 +392,8 @@
 			geometry: { type: 'LineString', coordinates: toLineCoords(routeData.coords) }
 		});
 		drawnRouteCoords = routeData.coords;
+		if (skipFit && navigating) checkRoadArea(true);
+		else if (drawnRouteCoords.length >= 2) void loadRoadArea(drawnRouteCoords[0]);
 		if (!skipFit)
 			map.fitBounds(boundsFromCoords([originCoords, destCoords, ...routeData.coords]), {
 				padding: 40
@@ -379,7 +432,7 @@
 		if (options.length === 0 || version !== drawVersion) return [];
 		if (!renderRouteLine(originCoords, destCoords, options[0], true)) return [];
 		routeAlternatives?.render(options, 0);
-		fitRoute();
+		fitRoute(false);
 		return options;
 	}
 
@@ -394,6 +447,7 @@
 			geometry: { type: 'LineString', coordinates: toLineCoords(selected.coords) }
 		});
 		drawnRouteCoords = selected.coords;
+		checkRoadArea(true);
 		routeAlternatives?.render(options, selectedIndex);
 	}
 
@@ -458,10 +512,13 @@
 	export function showWeatherMarkers(points: WeatherPoint[]) {
 		if (!map) return;
 		weatherMarkerEls.forEach((m) => m.remove());
+		weatherStep = 0;
 		weatherMarkerEls = points.map((p) => {
 			const el = document.createElement('div');
 			el.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;background:rgba(0,0,0,0.6);border-radius:8px;padding:8px 16px 12px;pointer-events:none;"><img src="https://openweathermap.org/img/wn/${p.icon}.png" width="24" height="24" alt="${p.description}"/><span style="color:#fff;font-size:10px;font-weight:700;line-height:1;">${p.temp}°C</span><span style="color:#fff;font-size:9px;opacity:0.8;line-height:1;margin-top:2px;text-transform:capitalize;">${p.description}</span></div>`;
-			return new maplibregl.Marker({ element: el }).setLngLat(toLngLat(p.coords)).addTo(map!);
+			return new maplibregl.Marker({ element: el, subpixelPositioning: true })
+				.setLngLat(toLngLat(p.coords))
+				.addTo(map!);
 		});
 		updateWeatherVisibility();
 	}
@@ -471,21 +528,29 @@
 		const zoom = map.getZoom();
 		const total = weatherMarkerEls.length;
 		const step =
-			zoom >= 11
-				? 1
-				: zoom >= 9
-					? Math.ceil(total / 8)
-					: zoom >= 7
-						? Math.ceil(total / 4)
-						: Math.ceil(total / 2);
+			zoom >= STREET_ZOOM
+				? -1
+				: zoom >= 11
+					? 1
+					: zoom >= 9
+						? Math.ceil(total / 8)
+						: zoom >= 7
+							? Math.ceil(total / 4)
+							: Math.ceil(total / 2);
+		if (step === weatherStep) return;
+		weatherStep = step;
 		weatherMarkerEls.forEach((m, i) => {
-			m.getElement().style.display = i === 0 || i === total - 1 || i % step === 0 ? '' : 'none';
+			m.getElement().style.display =
+				step > 0 && (i === 0 || i === total - 1 || i % step === 0) ? '' : 'none';
 		});
 	}
 
-	export function fitRoute() {
+	export function fitRoute(manual = true) {
 		if (!map || drawnRouteCoords.length === 0) return;
+		following = false;
+		recenter = null;
 		map.fitBounds(boundsFromCoords([...drawnRouteCoords, ...(routeAlternatives?.coords ?? [])]), {
+			...(manual && !navigating ? PLANNING_ZOOM : {}),
 			padding: routeAlternatives?.visible ? FIT_PADDING_WITH_ALTERNATIVES : 40,
 			bearing: 0,
 			pitch: 0
@@ -495,14 +560,44 @@
 	export function zoomStreet() {
 		if (!map) return;
 		const last = getLastPosition();
-		map.easeTo({
-			center: last ? toLngLat(last) : (map.getCenter().toArray() as [number, number]),
-			zoom: 18,
-			duration: 500
+		map.flyTo({
+			...PLANNING_ZOOM,
+			center: last ? toLngLat(last) : map.getCenter(),
+			zoom: 18
 		});
 	}
 
-	export function showRoadPois(pois: RoadPoi[]) {
+	function checkRoadArea(force = false) {
+		if (!map || drawnRouteCoords.length < 2) return;
+		if (navigating && motion) {
+			if (force) void loadRoadArea(motion.frame.position);
+			return;
+		}
+		if (map.getZoom() < ROAD_POI_ZOOM) {
+			if (force) void loadRoadArea(drawnRouteCoords[0]);
+			return;
+		}
+		const center = map.getCenter().wrap();
+		void loadRoadArea([center.lat, center.lng]);
+	}
+
+	async function loadRoadArea(center: LatLng) {
+		const area = roadPoiArea(...center);
+		if (area === roadArea && Date.now() < roadRetryAt) return;
+		roadArea = area;
+		roadRetryAt = Infinity;
+		const version = ++roadVersion;
+		const pois = await fetchRoadPois(area);
+		if (version !== roadVersion) return;
+		if (!pois) {
+			roadRetryAt = Date.now() + 30000;
+			return;
+		}
+		showRoadPois(roadPoisOnRoute(pois, drawnRouteCoords, area));
+	}
+
+	function showRoadPois(pois: RoadPoi[]) {
+		onRoadPois?.(pois);
 		const source = map?.getSource('road-pois') as maplibregl.GeoJSONSource | undefined;
 		if (!source) return;
 		source.setData({
@@ -515,45 +610,124 @@
 		});
 	}
 
-	export function drawTrackedPath(path: LatLng[]) {
-		if (!map || !trackedSourceAdded || path.length < 2) return;
-		(map.getSource('tracked') as maplibregl.GeoJSONSource).setData({
-			type: 'Feature',
-			properties: {},
-			geometry: { type: 'LineString', coordinates: toLineCoords(path) }
-		});
+	// Keep only the live end of the line in screen space. Upload completed
+	// sections to MapLibre in batches instead of re-tiling the trip every frame.
+	function renderTrail() {
+		if (!map || !motion || !trailPath.length) return;
+		const { passed, position } = motion.frame;
+		if (passed - trailStart > TRAIL_BATCH && trackedSourceAdded) {
+			const coordinates = toLineCoords(trailPath.slice(trailStart, passed));
+			void (map.getSource('tracked') as maplibregl.GeoJSONSource).updateData({
+				add: [
+					{
+						id: trailStart,
+						type: 'Feature',
+						properties: {},
+						geometry: { type: 'LineString', coordinates }
+					}
+				]
+			});
+			trailStart = passed - 1;
+		}
+		const points = trailPath.slice(trailStart, passed);
+		if (passed < trailPath.length) points.push(position);
+		trail.setAttribute(
+			'points',
+			points
+				.map((point) => {
+					const { x, y } = map!.project(toLngLat(point));
+					return x + ',' + y;
+				})
+				.join(' ')
+		);
+		trail.setAttribute('stroke-width', String(Math.min(9, Math.max(3, map.getZoom() - 9))));
+	}
+
+	function resetMotion() {
+		cancelAnimationFrame(animation);
+		animation = 0;
+		motion = null;
+		recenter = null;
+		trailStart = 0;
+		trailPath = [];
+		trail?.removeAttribute('points');
+	}
+
+	function collapseCredits() {
+		const credits = mapContainer.querySelector<HTMLDetailsElement>('.maplibregl-ctrl-attrib');
+		if (credits?.classList.contains('maplibregl-compact-show')) {
+			credits.open = false;
+			credits.classList.remove('maplibregl-compact-show');
+		}
 	}
 
 	export function setNavigating(active: boolean) {
+		if (active) collapseCredits();
 		navigating = active;
+		following = active;
+		if (!active) resetMotion();
 		routeAlternatives?.setEnabled(!active);
 		markerController?.setNavigating(active);
 	}
 
-	export function updateUserPosition(coords: LatLng, bearingOverride?: number) {
-		if (!map) return;
-		markerController?.moveRider(coords, bearingOverride ?? map.getBearing(), FOLLOW_DURATION_MS);
+	function animateRide(now: number) {
+		animation = 0;
+		if (!map || !motion) return;
+		const moving = motion.advance(now);
+		const { position, bearing, speedKmh } = motion.frame;
+		if (following) {
+			const zoom = interpolateBySpeed(NAV_ZOOM_BY_KMH, speedKmh);
+			const pitch = interpolateBySpeed(NAV_PITCH_BY_KMH, speedKmh);
+			if (recenter) {
+				const t = Math.max(0, Math.min(1, (now - recenter.start) / RECENTER_MS));
+				const k = t * t * (3 - 2 * t);
+				map.jumpTo({
+					center: toLngLat(interpolatePosition(recenter.center, position, k)),
+					bearing: recenter.bearing + turnDelta(recenter.bearing, bearing) * k,
+					zoom: recenter.zoom + (zoom - recenter.zoom) * k,
+					pitch: recenter.pitch + (pitch - recenter.pitch) * k
+				});
+				if (t === 1) recenter = null;
+			} else {
+				map.jumpTo({ center: toLngLat(position), bearing, zoom, pitch });
+			}
+		} else {
+			renderTrail();
+		}
+		markerController?.moveRider(position, bearing);
+		if (moving || recenter) animation = requestAnimationFrame(animateRide);
 	}
 
-	export function followPosition(
-		coords: LatLng,
-		prevCoords?: LatLng,
-		bearingOverride?: number,
-		speedKmh = 0
-	) {
+	export function recenterRider() {
 		if (!map) return;
-		const bearing =
-			bearingOverride ?? (prevCoords ? calculateBearing(prevCoords, coords) : map.getBearing());
-		const duration = FOLLOW_DURATION_MS;
-		map.easeTo({
-			center: toLngLat(coords),
-			zoom: interpolateBySpeed(NAV_ZOOM_BY_KMH, speedKmh),
-			bearing,
-			pitch: interpolateBySpeed(NAV_PITCH_BY_KMH, speedKmh),
-			duration,
-			easing: (t) => t
-		});
-		markerController?.moveRider(coords, bearing, duration);
+		following = true;
+		const { lat, lng } = map.getCenter();
+		recenter = {
+			start: performance.now(),
+			center: [lat, lng],
+			bearing: map.getBearing(),
+			pitch: map.getPitch(),
+			zoom: map.getZoom()
+		};
+		if (!animation) animation = requestAnimationFrame(animateRide);
+	}
+
+	export function updateNavigation(fix: NavigationFix) {
+		if (!map) return;
+		gpsLoading = false;
+		hasInitialPosition = true;
+		trailPath = fix.path;
+		if (drawnRouteCoords.length >= 2) void loadRoadArea(fix.position);
+		if (document.hidden) {
+			// A suspended WebView can still receive GPS. Resume at the latest fix.
+			motion = new NavigationMotion(fix);
+		} else if (!motion) {
+			motion = new NavigationMotion(fix);
+			if (following) recenterRider();
+		} else {
+			motion.update(fix, performance.now());
+		}
+		if (!animation) animation = requestAnimationFrame(animateRide);
 	}
 
 	export function drawApproachRoute(coords: LatLng[]) {
@@ -572,6 +746,14 @@
 
 	export function reloadBaseTiles() {
 		if (!map) return;
+		if (Number.isFinite(roadRetryAt)) {
+			roadRetryAt = 0;
+			checkRoadArea(true);
+		}
+		if (missingBase) {
+			void applyTheme(theme, true);
+			return;
+		}
 		for (const [sourceId, source] of Object.entries(map.getStyle().sources)) {
 			if (source.type === 'vector' || source.type === 'raster' || source.type === 'raster-dem') {
 				map.refreshTiles(sourceId);
@@ -581,8 +763,9 @@
 	}
 
 	export function clearTracking() {
+		resetMotion();
 		if (!map || !trackedSourceAdded) return;
-		(map.getSource('tracked') as maplibregl.GeoJSONSource).setData(emptyLine());
+		(map.getSource('tracked') as maplibregl.GeoJSONSource).setData(emptyCollection());
 		map.easeTo({ bearing: 0, pitch: 0, duration: 500 });
 	}
 </script>
@@ -594,7 +777,18 @@
 		class:hide-controls={!controlsVisible}
 		style="min-height: 100%;"
 	></div>
-	{#if gpsLoading}
+	<svg class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+		<polyline
+			class="ride-trail"
+			bind:this={trail}
+			fill="none"
+			stroke={theme === 'dark' ? 'var(--color-ride-safe-500)' : 'var(--color-ride-safe-700)'}
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			opacity="0.95"
+		/>
+	</svg>
+	{#if gpsLoading && !navigating}
 		<div
 			class="pointer-events-none absolute inset-x-0 z-[600] flex justify-center"
 			style="top: {safeTop};"
@@ -612,6 +806,22 @@
 </div>
 
 <style>
+	.theme-fixed-dark :global(.maplibregl-ctrl-bottom-left) {
+		bottom: calc(58px + env(safe-area-inset-bottom));
+		left: env(safe-area-inset-left);
+	}
+	.theme-fixed-dark
+		:global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+		background: transparent;
+	}
+	.theme-fixed-dark :global(.maplibregl-ctrl-attrib-button) {
+		background-size: 19px;
+		background-position: center;
+		background-repeat: no-repeat;
+		background-color: transparent;
+		filter: drop-shadow(0 0 2px white);
+	}
+
 	.hide-controls :global(.maplibregl-ctrl-attrib),
 	.hide-controls :global(.maplibregl-ctrl) {
 		display: none;

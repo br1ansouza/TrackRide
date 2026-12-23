@@ -1,4 +1,14 @@
+/* Keep map markers and popups above the animated end of the recorded trail. */
+.maplibregl-marker {
+	z-index: 1;
+}
+
+.maplibregl-popup {
+	z-index: 3;
+}
+
 .map-rider-marker {
+	z-index: 2;
 	position: relative;
 	display: grid;
 	height: 42px;
