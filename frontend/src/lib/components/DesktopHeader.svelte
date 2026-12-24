@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProfilePanel from '#lib/components/ProfilePanel.svelte';
 	import SearchInput from '#lib/components/SearchInput.svelte';
 	import type { AuthUser } from '#lib/services/auth.js';
 	import type { LatLng } from '#lib/services/routing.js';
@@ -33,9 +34,9 @@
 	<div class="flex flex-1 items-center gap-2">
 		<SearchInput placeholder="Origem" showMyLocation onselect={onOriginSelect} />
 		<SearchInput placeholder="Destino" onselect={onDestSelect} />
-		<button onclick={onSearch} class="btn preset-filled-primary-500 rounded-md px-4 py-2 text-sm"
-			>Buscar rota</button
-		>
+		<button onclick={onSearch} class="btn preset-filled-primary-500 rounded-md px-4 py-2 text-sm">
+			Buscar rota
+		</button>
 	</div>
 	<div class="relative">
 		<button
@@ -64,9 +65,7 @@
 						</div>
 					</div>
 					<hr class="border-surface-700" />
-					{#await import('#lib/components/ProfilePanel.svelte') then { default: ProfilePanel }}
-						<ProfilePanel {user} {onLogout} {onUserUpdate} {onViewAllRoutes} compact />
-					{/await}
+					<ProfilePanel {user} {onLogout} {onUserUpdate} {onViewAllRoutes} compact />
 				</div>
 			</div>
 		{/if}

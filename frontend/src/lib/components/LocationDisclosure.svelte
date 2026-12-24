@@ -9,7 +9,7 @@
 		<div class="location-disclosure-icon" aria-hidden="true"><MapPin size={21} /></div>
 		<h2 id="location-disclosure-title">Localização durante a rota</h2>
 		<p id="location-disclosure-description">Para registrar o percurso, acompanhar sua posição e recalcular desvios, o TrackRide coleta sua localização precisa <strong>em segundo plano</strong> enquanto uma rota estiver em andamento, inclusive quando o app não estiver visível ou a tela estiver bloqueada.</p>
-		<p>O rastreamento começa somente depois que você toca em “Começar rota” e termina quando você encerra a rota.</p>
+		<p>O rastreamento começa ao escolher “Começar rota” ou “Gravar pilotagem”. Você pode encerrar a qualquer momento. Na pilotagem livre, avisamos após 25 minutos parado e encerramos aos 30 se você não continuar.</p>
 		<a href="/privacidade">Ver Política de Privacidade</a>
 		<div class="location-disclosure-actions">
 			<button type="button" class="location-disclosure-later" onclick={onCancel}>Agora não</button>

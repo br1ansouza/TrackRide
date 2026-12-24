@@ -69,6 +69,8 @@ export async function clearOfflineUserData(
 		]);
 		localStorage.removeItem('trackride:last-position');
 		localStorage.removeItem('trackride:background-location-disclosure-v1');
+		localStorage.removeItem('trackride:background-location-disclosure-v2');
+		if (userId) await idbDelete('cache', 'free-ride:' + userId);
 	} catch (error) {
 		console.error('Falha ao limpar dados offline do usuário:', error);
 	}

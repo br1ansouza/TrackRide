@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 
+import tolls from '../src/lib/assets/tolls.json' with { type: 'json' };
+
+const [lat, lon] = tolls.points[0];
 const user = { id: 7, name: 'Teste', email: 'test@example.test', riding_preference: 'mixed' };
 const cors = {
 	'Access-Control-Allow-Origin': '*',
@@ -61,7 +64,8 @@ test('a recorded trip reopens its saved summary from the history', async ({ page
 						...ride,
 						path_coords: [
 							[-48.5, -27.5],
-							[-48.55, -27.9],
+							[lon, lat - 0.0005],
+							[lon, lat],
 							[-48.6, -28.3]
 						]
 					}
@@ -92,6 +96,7 @@ test('a recorded trip reopens its saved summary from the history', async ({ page
 
 	const summary = page.getByRole('dialog', { name: 'Viagem encerrada' });
 	await expect(summary).toBeVisible();
+	await expect(summary.getByText('Pedágios identificados')).toBeVisible();
 	await expect(summary.getByText('117.6')).toBeVisible();
 	await expect(summary.getByText('94', { exact: true })).toBeVisible();
 	await expect(summary.getByText('108 km/h')).toBeVisible();

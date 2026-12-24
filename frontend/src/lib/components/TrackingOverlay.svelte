@@ -7,11 +7,12 @@
 		distanceKm: number;
 		elapsed: string;
 		speedKmh: number;
+		free?: boolean;
 		onStop: () => void;
 		children?: Snippet;
 	}
 
-	let { distanceKm, elapsed, speedKmh, onStop, children }: Props = $props();
+	let { distanceKm, elapsed, speedKmh, free = false, onStop, children }: Props = $props();
 
 	const SPEED_TAU = 0.25;
 
@@ -75,6 +76,8 @@
 		style="background-color: var(--color-ride-danger-500);"
 	>
 		<Square size={18} class="text-white" fill="white" />
-		<span class="text-sm font-semibold text-white">Encerrar rota</span>
+		<span class="text-sm font-semibold text-white">
+			{free ? 'Encerrar pilotagem' : 'Encerrar rota'}
+		</span>
 	</button>
 </div>

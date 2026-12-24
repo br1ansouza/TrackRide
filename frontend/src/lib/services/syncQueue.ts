@@ -1,5 +1,5 @@
-import { createRoute, type CreateRouteParams } from './routes';
-import { idbPut, idbDelete, idbGetAll } from '#lib/utils/idb.js';
+import { createRoute, updateRoute, type CreateRouteParams } from './routes';
+import { idbPut, idbDelete, idbGetAll, idbGet } from '#lib/utils/idb.js';
 import { getCachedUser } from './auth';
 import { getToken, isTemporaryError, ApiError } from './api';
 import { syncStatus } from '#lib/stores/syncStatus.svelte.js';
@@ -35,6 +35,15 @@ export async function enqueueRide(
 	return id;
 }
 
+export async function pendingHistory() {
+	const user = getCachedUser();
+	if (!user) return [];
+	const entries = await idbGetAll<PendingRide>('sync-queue');
+	return entries
+		.filter((entry) => entry.userId === user.id && entry.routeParams.ride_stats)
+		.sort((a, b) => b.queuedAt - a.queuedAt);
+}
+
 export async function refreshPendingCount(): Promise<void> {
 	const user = getCachedUser();
 	if (!user) {
@@ -45,6 +54,34 @@ export async function refreshPendingCount(): Promise<void> {
 	syncStatus.pending = entries.filter(
 		(entry) => entry.userId === undefined || entry.userId === user.id
 	).length;
+}
+
+const recentlySynced = new Map<string, number>();
+
+export async function renameRide(name: string, id?: number, clientId?: string) {
+	const user = getCachedUser();
+	if (!user) throw new Error('Sessão encerrada.');
+	if (!id && clientId) {
+		await inFlight;
+		const pending = await idbGet<PendingRide>('sync-queue', clientId);
+		if (pending && pending.userId === user.id) {
+			pending.routeParams.name = name;
+			await idbPut('sync-queue', clientId, pending);
+			return;
+		}
+		id = recentlySynced.get(clientId);
+	}
+	if (!id || user.id !== getCachedUser()?.id) throw new Error('Reabra pelo histórico.');
+	await updateRoute(id, { name });
+	const cache = await idbGet<{ userId: number; data: { routes: { id: number; name: string }[] } }>(
+		'cache',
+		'saved-routes'
+	);
+	const saved = cache?.data.routes.find((r) => r.id === id);
+	if (cache?.userId === user.id && saved) {
+		saved.name = name;
+		await idbPut('cache', 'saved-routes', cache);
+	}
 }
 
 let inFlight: Promise<number> | null = null;
@@ -68,13 +105,15 @@ async function flush(): Promise<number> {
 		if (getToken() !== token) break;
 		if (entry.userId !== undefined && entry.userId !== user.id) continue;
 		try {
-			await createRoute({
+			const saved = await createRoute({
 				...entry.routeParams,
 				client_id: entry.id,
 				...(entry.exploreRouteId && entry.routeParams.completed
 					? { completed_route_id: entry.exploreRouteId }
 					: {})
 			});
+			recentlySynced.set(entry.id, saved.id);
+			if (recentlySynced.size > 50) recentlySynced.delete(recentlySynced.keys().next().value!);
 			await idbDelete('sync-queue', entry.id);
 			synced++;
 		} catch (error) {

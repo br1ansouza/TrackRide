@@ -41,9 +41,9 @@
 			manter o serviço seguro.
 		</p>
 		<p>
-			A coleta em segundo plano ocorre somente durante uma rota iniciada por você e é encerrada
-			quando você termina o acompanhamento. O TrackRide não vende seus dados pessoais nem utiliza
-			localização para publicidade.
+			A coleta em segundo plano ocorre somente durante uma rota ou pilotagem iniciada por você. Ela
+			termina ao encerrar o acompanhamento ou quando a pilotagem livre é encerrada após 30 minutos
+			de parada. O TrackRide não vende seus dados pessoais nem utiliza localização para publicidade.
 		</p>
 	</section>
 
@@ -83,9 +83,9 @@
 			Nenhum sistema é infalível; evite compartilhar sua senha e mantenha o aparelho protegido.
 		</p>
 		<p>
-			Para dúvidas de privacidade, escreva para <a href="mailto:trackride.app@gmail.com"
-				>trackride.app@gmail.com</a
-			>
+			Para dúvidas de privacidade, escreva para <a href="mailto:trackride.app@gmail.com">
+				trackride.app@gmail.com
+			</a>
 			ou acesse o GitHub do desenvolvedor
 			<a href="https://github.com/br1ansouza" target="_blank" rel="noreferrer">@br1ansouza</a>.
 		</p>

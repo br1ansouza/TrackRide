@@ -21,9 +21,15 @@ export const GET: RequestHandler = async ({ url }) => {
 		}
 		const data = await response.json();
 
-		return new Response(JSON.stringify({ district: pickDistrict(data) }), {
-			headers: { 'Content-Type': 'application/json' }
-		});
+		return new Response(
+			JSON.stringify({
+				district: pickDistrict(data),
+				city: data.features?.[0]?.properties?.city ?? null
+			}),
+			{
+				headers: { 'Content-Type': 'application/json' }
+			}
+		);
 	} catch (error) {
 		console.error('Reverse geocoding failed:', error);
 		return new Response(JSON.stringify({ district: null }), {
