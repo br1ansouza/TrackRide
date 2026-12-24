@@ -1,3 +1,4 @@
+import { dev } from '$app/env';
 import { parseLatLon, parseLatLonPath } from '#lib/server/coords.js';
 import { fuelBounds, fuelPathBounds, stationsInBounds } from '#lib/services/fuelCatalog.js';
 import type { RequestHandler } from './$types';
@@ -23,6 +24,15 @@ function spansTooMuch(path: [number, number][]): boolean {
 	);
 }
 
+async function catalogFetch(url: URL, fetch: typeof globalThis.fetch): Promise<typeof fetch> {
+	if (import.meta.env.SSR && import.meta.env.VITE_STANDALONE !== '1' && !dev) {
+		const { env } = await import('cloudflare:workers');
+		return (input, init) =>
+			env.ASSETS.fetch(typeof input === 'string' ? new URL(input, url) : input, init);
+	}
+	return fetch;
+}
+
 export const GET: RequestHandler = async ({ url, fetch }) => {
 	const radius = parseRadius(url);
 	const path = parseLatLonPath(url.searchParams.get('path'), MAX_PATH_POINTS);
@@ -41,7 +51,7 @@ export const GET: RequestHandler = async ({ url, fetch }) => {
 	}
 
 	try {
-		const stations = await stationsInBounds(bounds, fetch);
+		const stations = await stationsInBounds(bounds, await catalogFetch(url, fetch));
 		return Response.json(stations, {
 			headers: {
 				'Cache-Control': 'public, max-age=86400',
