@@ -45,7 +45,7 @@
 	<section>
 		<h2>4. Conteúdo e serviços de terceiros</h2>
 		<p>
-			Dados dos postos © <a href="https://www.openstreetmap.org/copyright">
+			Dados dos postos e pedágios © <a href="https://www.openstreetmap.org/copyright">
 				colaboradores do OpenStreetMap
 			</a>, distribuídos sob a <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. A
 			base do aplicativo usa extratos da

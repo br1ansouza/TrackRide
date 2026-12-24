@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { pendingHistory, type PendingRide } from '#lib/services/syncQueue.js';
+	import { syncStatus } from '#lib/stores/syncStatus.svelte.js';
 	import {
 		Route,
 		Clock,
@@ -26,16 +27,40 @@
 		onViewAll?: () => void;
 		onSelect?: (route: SavedRoute) => void;
 		onViewSummary?: (route: SavedRoute) => void;
+		onViewPending?: (ride: PendingRide) => void;
 	}
 
-	let { limit = 0, showViewAll = false, onViewAll, onSelect, onViewSummary }: Props = $props();
+	let {
+		limit = 0,
+		showViewAll = false,
+		onViewAll,
+		onSelect,
+		onViewSummary,
+		onViewPending
+	}: Props = $props();
 
 	let routes = $state<SavedRoute[]>([]);
 	let total = $state(0);
 	let loading = $state(true);
 
-	onMount(() => {
+	let pending = $state<PendingRide[]>([]);
+	let local = $derived(
+		pending.filter((entry) => !routes.some((route) => route.client_id === entry.id))
+	);
+	$effect(() => {
+		const count = syncStatus.pending;
+		let active = true;
+		if (count)
+			void pendingHistory()
+				.then((entries) => {
+					if (active) pending = entries;
+				})
+				.catch(() => {});
+		else pending = [];
 		void loadRoutes();
+		return () => {
+			active = false;
+		};
 	});
 
 	async function loadRoutes(append = false) {
@@ -45,7 +70,8 @@
 			routes = append ? [...routes, ...data.routes] : data.routes;
 			total = data.total;
 		} catch {
-			toaster.error({ title: 'Erro', description: 'Não foi possível carregar as rotas.' });
+			if (navigator.onLine)
+				toaster.error({ title: 'Erro', description: 'Não foi possível carregar as rotas.' });
 		} finally {
 			loading = false;
 		}
@@ -116,11 +142,28 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<span class="text-xs font-medium text-surface-400">Histórico de viagens ({total})</span>
+	<span class="text-xs font-medium text-surface-400">
+		Histórico de viagens ({total + local.length})
+	</span>
+	{#each local as entry (entry.id)}
+		<button
+			type="button"
+			class="flex items-center justify-between gap-3 rounded-lg bg-surface-700 p-3 text-left"
+			onclick={() => onViewPending?.(entry)}
+		>
+			<span class="flex min-w-0 flex-col gap-1">
+				<strong class="break-words text-sm text-ink">{entry.routeParams.name}</strong>
+				<small class="text-xs text-surface-300">
+					{entry.routeParams.distance_km} km · Salvo no aparelho
+				</small>
+			</span>
+			<ChartNoAxesColumn size={17} />
+		</button>
+	{/each}
 
 	{#if loading && routes.length === 0}
 		<p class="text-sm text-surface-400">Carregando…</p>
-	{:else if routes.length === 0}
+	{:else if routes.length === 0 && !local.length}
 		<p class="text-sm text-surface-400">Nenhuma rota salva.</p>
 	{:else}
 		{#each routes as route}
@@ -137,19 +180,30 @@
 			>
 				<div class="flex flex-1 flex-col gap-1">
 					<div class="flex flex-col text-sm font-medium text-ink">
-						<span>{route.origin_name}</span>
-						<span
-							class="flex items-center gap-1 text-xs text-surface-400"
-							title={route.completed ? 'Viagem concluída' : 'Viagem não concluída'}
-						>
-							<ArrowDown
-								size={10}
-								style="color: var({route.completed
-									? '--color-ride-safe-300'
-									: '--color-ride-danger-300'});"
-							/>
-							{route.destination_name}
-						</span>
+						{#if route.ride_stats}
+							<span class="break-words">{route.name}</span>
+							{#if route.name !== route.origin_name + ' → ' + route.destination_name}
+								<span class="text-xs text-surface-400">
+									{route.origin_name}{route.origin_name === route.destination_name
+										? ''
+										: ' → ' + route.destination_name}
+								</span>
+							{/if}
+						{:else}
+							<span>{route.origin_name}</span>
+							<span
+								class="flex items-center gap-1 text-xs text-surface-400"
+								title={route.completed ? 'Viagem concluída' : 'Viagem não concluída'}
+							>
+								<ArrowDown
+									size={10}
+									style="color: var({route.completed
+										? '--color-ride-safe-300'
+										: '--color-ride-danger-300'});"
+								/>
+								{route.destination_name}
+							</span>
+						{/if}
 					</div>
 					<div class="flex flex-wrap gap-3 text-xs text-surface-400">
 						{#if route.distance_km}
@@ -208,21 +262,23 @@
 						<ChartNoAxesColumn size={16} />
 					</button>
 				{/if}
-				<button
-					type="button"
-					onclick={(e) => {
-						e.stopPropagation();
-						togglePublic(route);
-					}}
-					class="text-surface-500 hover:text-surface-300"
-					title={route.public ? 'Tornar privada' : 'Tornar pública'}
-				>
-					{#if route.public}
-						<Globe size={16} style="color: var(--color-ride-safe-300);" />
-					{:else}
-						<Lock size={16} />
-					{/if}
-				</button>
+				{#if !route.ride_stats || route.public}
+					<button
+						type="button"
+						onclick={(e) => {
+							e.stopPropagation();
+							togglePublic(route);
+						}}
+						class="text-surface-500 hover:text-surface-300"
+						title={route.public ? 'Tornar privada' : 'Tornar pública'}
+					>
+						{#if route.public}
+							<Globe size={16} style="color: var(--color-ride-safe-300);" />
+						{:else}
+							<Lock size={16} />
+						{/if}
+					</button>
+				{/if}
 				<button
 					type="button"
 					onclick={(e) => {
