@@ -53,6 +53,7 @@ test('path requests work and malformed coordinates are not treated as empty area
 	request
 }) => {
 	const path = await request.get('/api/fuel-stations?path=-28.03,-48.63;-28.01,-48.62&radius=5000');
+	expect(path.status()).toBe(200);
 	expect((await path.json()).length).toBeGreaterThan(0);
 	const invalid = await request.get('/api/fuel-stations?lat=99&lon=0');
 	expect(invalid.status()).toBe(400);

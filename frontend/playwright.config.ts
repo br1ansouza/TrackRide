@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+const testWorker = process.env.TRACKRIDE_WORKER_TEST === '1' && !process.env.TRACKRIDE_E2E_URL;
+
 export default defineConfig({
 	testDir: './tests',
 	timeout: 60000,
@@ -7,6 +9,7 @@ export default defineConfig({
 	workers: 1,
 	use: {
 		serviceWorkers: 'block',
+		extraHTTPHeaders: testWorker ? { Host: 'trackride.invalid' } : undefined,
 		baseURL: process.env.TRACKRIDE_E2E_URL ?? 'http://127.0.0.1:5174',
 		viewport: { width: 390, height: 844 },
 		isMobile: true,
@@ -20,7 +23,9 @@ export default defineConfig({
 	webServer: process.env.TRACKRIDE_E2E_URL
 		? undefined
 		: {
-				command: 'npm run dev -- --host 127.0.0.1 --port 5174',
+				command: testWorker
+					? 'wrangler dev --local --ip 127.0.0.1 --port 5174'
+					: 'npm run dev -- --host 127.0.0.1 --port 5174',
 				url: 'http://127.0.0.1:5174/login',
 				timeout: 60000,
 				env: {
