@@ -45,6 +45,13 @@
 	<section>
 		<h2>4. Conteúdo e serviços de terceiros</h2>
 		<p>
+			Dados dos postos © <a href="https://www.openstreetmap.org/copyright">
+				colaboradores do OpenStreetMap
+			</a>, distribuídos sob a <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>. A
+			base do aplicativo usa extratos da
+			<a href="https://download.geofabrik.de/south-america/brazil.html">Geofabrik</a>.
+		</p>
+		<p>
 			Mapas, rotas, geocodificação e clima dependem de provedores externos sujeitos a termos e
 			disponibilidade próprios. Ao tornar uma rota pública, você permite que ela seja exibida a
 			outros usuários nos recursos comunitários do app.
@@ -68,9 +75,9 @@
 			nesta página com a nova data de atualização.
 		</p>
 		<p>
-			Em caso de dúvida, escreva para <a href="mailto:trackride.app@gmail.com"
-				>trackride.app@gmail.com</a
-			>
+			Em caso de dúvida, escreva para <a href="mailto:trackride.app@gmail.com">
+				trackride.app@gmail.com
+			</a>
 			ou acesse o GitHub do desenvolvedor
 			<a href="https://github.com/br1ansouza" target="_blank" rel="noreferrer">@br1ansouza</a>.
 		</p>

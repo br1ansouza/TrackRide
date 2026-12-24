@@ -1,6 +1,6 @@
 import type { LatLng } from '#lib/services/routing.js';
 import type { RouteStopEntry } from '#lib/types/routeStop.js';
-import type { FuelStation } from '#lib/services/external/overpass.js';
+import type { FuelStation } from '#lib/services/fuelCatalog.js';
 import { fetchFuelStations, fetchOsrmTable } from '#lib/services/gateway.js';
 import { haversineM } from '#lib/utils/mapHelpers.js';
 import { snapToPath } from '#lib/utils/geoMath.js';
@@ -21,7 +21,6 @@ const ACCESS_WINDOW_HALF_M = 25000;
 const MAX_ACCESS_DETOUR_M = 2500;
 const BRAND_DETOUR_ALLOWANCE_M = 500;
 const MAX_ROUTING_CANDIDATES = 12;
-const CANDIDATES_PER_BRAND = 1;
 const DUPLICATE_DISTANCE_M = 500;
 
 function cumulativeDistancesM(routeCoords: LatLng[]): number[] {
@@ -103,7 +102,6 @@ async function stationsForPoints(
 interface Candidate {
 	station: FuelStation;
 	coords: LatLng;
-	offRouteM: number;
 	fromSampleM: number;
 }
 
@@ -137,16 +135,15 @@ function buildCandidates(
 		);
 		if (isDuplicate) continue;
 
-		const snap = snapToPath(localPath, coords, 0, localPath.length);
 		candidates.push({
 			station,
 			coords,
-			offRouteM: snap.distanceM,
 			fromSampleM: haversineM(routeCoords[sampleIndex], coords)
 		});
 	}
 
-	return candidates.sort((a, b) => a.fromSampleM - b.fromSampleM);
+	candidates.sort((a, b) => a.fromSampleM - b.fromSampleM);
+	return routingShortlist(candidates, localPath);
 }
 
 function firstIndexAtOrAfter(distances: number[], targetM: number): number {
@@ -165,30 +162,29 @@ function brandRank(brand: FuelBrandKey | null): number {
 	return rank === -1 ? BRAND_PRIORITY.length : rank;
 }
 
-function routingShortlist(candidates: Candidate[]): Candidate[] {
+function routingShortlist(candidates: Candidate[], path: LatLng[]): Candidate[] {
+	// Project only candidates that could still make the OSRM shortlist.
 	const selected: Candidate[] = [];
-	const add = (candidate: Candidate) => {
-		if (!selected.includes(candidate) && selected.length < MAX_ROUTING_CANDIDATES)
-			selected.push(candidate);
-	};
+	const inRange = (candidate: Candidate) =>
+		snapToPath(path, candidate.coords, 0, path.length).distanceM <= OFF_ROUTE_RELAXED_M;
 
 	for (const brand of BRAND_PRIORITY) {
-		candidates
-			.filter((candidate) => candidate.station.brand === brand)
-			.slice(0, CANDIDATES_PER_BRAND)
-			.forEach(add);
+		const first = candidates.find((entry) => entry.station.brand === brand && inRange(entry));
+		if (first) selected.push(first);
 	}
-	candidates.forEach(add);
+	for (const candidate of candidates) {
+		if (selected.length >= MAX_ROUTING_CANDIDATES) break;
+		if (!selected.includes(candidate) && inRange(candidate)) selected.push(candidate);
+	}
 	return selected;
 }
 
 async function routeCandidates(
-	candidates: Candidate[],
+	shortlist: Candidate[],
 	routeCoords: LatLng[],
 	distances: number[],
 	sampleIndex: number
 ): Promise<RoutedCandidate[] | null> {
-	const shortlist = routingShortlist(candidates);
 	if (shortlist.length === 0) return [];
 
 	const centerM = distances[sampleIndex];
@@ -241,10 +237,7 @@ async function pickStation(
 	existingStops: RouteStopEntry[]
 ): Promise<{ stop: RouteStopEntry | null; unavailable: boolean }> {
 	const candidates = buildCandidates(stations, routeCoords, distances, sampleIndex, existingStops);
-	const geometricallyValid = candidates.filter(
-		(candidate) => candidate.offRouteM <= OFF_ROUTE_RELAXED_M
-	);
-	const routed = await routeCandidates(geometricallyValid, routeCoords, distances, sampleIndex);
+	const routed = await routeCandidates(candidates, routeCoords, distances, sampleIndex);
 	if (routed === null) return { stop: null, unavailable: true };
 	const picked = pickRoutedCandidate(routed);
 	if (!picked) return { stop: null, unavailable: false };

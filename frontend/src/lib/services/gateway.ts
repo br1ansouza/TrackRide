@@ -10,17 +10,8 @@ import {
 	type PlaceResult,
 	type PhotonResponse
 } from './external/photon';
-import {
-	fuelBounds,
-	fuelPathBounds,
-	fuelQuery,
-	shapeStations,
-	queryOverpass,
-	queryRoadArea,
-	type FuelStation,
-	type RoadPoi
-} from './external/overpass';
-import { queryNominatimFuel } from './external/nominatimFuel';
+import { fuelBounds, fuelPathBounds, stationsInBounds, type FuelStation } from './fuelCatalog';
+import { queryRoadArea, type RoadPoi } from './external/overpass';
 import {
 	routeUrl,
 	tableUrl,
@@ -144,23 +135,18 @@ export async function fetchFuelStations(params: FuelSearchParams): Promise<FuelS
 	const cached = fuelCache.get(bounds);
 	if (cached) return { stations: cached, unavailable: false };
 
-	const proxyResult = await fetchFuelStationsViaProxy(params);
-	if (!proxyResult.unavailable) {
-		fuelCache.set(bounds, proxyResult.stations);
-		return proxyResult;
+	if (isStandaloneBuild) {
+		try {
+			const stations = await stationsInBounds(bounds, fetch);
+			fuelCache.set(bounds, stations);
+			return { stations, unavailable: false };
+		} catch {
+			// An incomplete installation can still use the web catalog.
+		}
 	}
-	if (!isStandaloneBuild) return proxyResult;
-
-	const nominatimStations = await queryNominatimFuel(bounds);
-	if (nominatimStations && nominatimStations.length > 0) {
-		fuelCache.set(bounds, nominatimStations);
-		return { stations: nominatimStations, unavailable: false };
-	}
-	const data = await queryOverpass(fuelQuery(bounds), true);
-	if (!data && nominatimStations === null) return { stations: [], unavailable: true };
-	const stations = data ? shapeStations(data.elements) : (nominatimStations ?? []);
-	fuelCache.set(bounds, stations);
-	return { stations, unavailable: false };
+	const result = await fetchFuelStationsViaProxy(params);
+	if (!result.unavailable) fuelCache.set(bounds, result.stations);
+	return result;
 }
 
 const ROAD_POI_TTL = 7 * 24 * 60 * 60 * 1000;
