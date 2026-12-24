@@ -4,9 +4,11 @@
 	import { scale, fade, fly } from 'svelte/transition';
 	import { transitions } from '#lib/utils/transitions.js';
 	import { X, Compass, Play, Maximize2, LocateFixed, WifiOff } from 'lucide-svelte';
+	import ProfilePanel from '#lib/components/ProfilePanel.svelte';
+	import RouteHistory from '#lib/components/RouteHistory.svelte';
 	import RideSummary from '#lib/components/RideSummary.svelte';
 	import { syncStatus } from '#lib/stores/syncStatus.svelte.js';
-	import { idbGet } from '#lib/utils/idb.js';
+	import { idbGet, idbPut, idbDelete } from '#lib/utils/idb.js';
 	import RouteWeather from '#lib/components/RouteWeather.svelte';
 	import RouteAlternatives from '#lib/components/RouteAlternatives.svelte';
 	import TrackingOverlay from '#lib/components/TrackingOverlay.svelte';
@@ -28,9 +30,17 @@
 	import { useSettings } from '#lib/stores/settings.svelte.js';
 	import { useTheme } from '#lib/stores/theme.svelte.js';
 	import { useRouteSearch } from '#lib/stores/useRouteSearch.svelte.js';
-	import { useTracking } from '#lib/stores/useTracking.svelte.js';
+	import { rideName } from '#lib/services/rideName.js';
+	import { listenForRideActions, rideNotice } from '#lib/services/rideNotice.js';
+	import { RideStatsRecorder } from '#lib/services/rideStats.js';
+	import { useTracking, type FreeRideDraft } from '#lib/stores/useTracking.svelte.js';
 	import { type CreateRouteParams } from '#lib/services/routes.js';
-	import { enqueueRide, flushRides, refreshPendingCount } from '#lib/services/syncQueue.js';
+	import {
+		enqueueRide,
+		flushRides,
+		refreshPendingCount,
+		type PendingRide
+	} from '#lib/services/syncQueue.js';
 	import type { LatLng } from '#lib/services/routing.js';
 	import { safeTop, safeBottom, safeBottomNav, safeLeft, safeRight } from '#lib/utils/safeArea.js';
 	import { haversineM, closestRouteIndex } from '#lib/utils/mapHelpers.js';
@@ -45,6 +55,113 @@
 	const settings = useSettings();
 	const route = useRouteSearch();
 	const tracking = useTracking();
+	let freeId = $state<string | null>(null);
+	let pendingFree = $state(false);
+	let finishing = $state(false);
+	let draft = $state.raw<FreeRideDraft | null>(null);
+	let draftReady = $state(false);
+	let draftKey = '';
+	let loadingDraftFor: number | undefined;
+	let warnedStorage = false;
+	let freeSummary = $state(false);
+
+	$effect(() => {
+		const owner = auth.user?.id;
+		if (!owner || auth.loading || loadingDraftFor === owner) return;
+		loadingDraftFor = owner;
+		draftReady = false;
+		draft = null;
+		draftKey = 'free-ride:' + owner;
+		void idbGet<FreeRideDraft>('cache', draftKey)
+			.then((value) => {
+				if (owner === auth.user?.id && !tracking.active) draft = value ?? null;
+			})
+			.catch(() => {})
+			.finally(() => {
+				if (owner === auth.user?.id) draftReady = true;
+			});
+	});
+
+	async function saveDraft(value: FreeRideDraft) {
+		try {
+			await idbPut('cache', draftKey, value);
+		} catch {
+			if (warnedStorage) return;
+			warnedStorage = true;
+			toaster.warning({
+				title: 'Não foi possível salvar o progresso',
+				description: 'Verifique o espaço livre no aparelho.'
+			});
+		}
+	}
+
+	function recordFreeRide(previous?: FreeRideDraft) {
+		const id = previous?.id ?? crypto.randomUUID();
+		freeId = id;
+		draft = null;
+		mobile.setTab('map');
+		tracking.start(undefined, {
+			id,
+			draft: previous,
+			persist: saveDraft,
+			warn: (arrival) => {
+				void rideNotice(arrival === null ? null : id + ':' + arrival).catch(() => {
+					toaster.warning({
+						title: 'Aviso indisponível',
+						description: 'Verifique a permissão de notificações do TrackRide.'
+					});
+				});
+			},
+			finish: () => void stopTracking(true)
+		});
+	}
+
+	async function finishDraft() {
+		if (!draft || finishing) return;
+		const previous = draft;
+		draft = null;
+		const recorder = new RideStatsRecorder(previous.stats.startedAt, previous.stats);
+		const end = recorder.stationarySince ?? previous.stats.lastAt;
+		await finishFreeRide(
+			previous.id,
+			previous.path,
+			Math.round(previous.distanceM / 100) / 10,
+			recorder.finish(end, previous.distanceM)
+		);
+	}
+
+	async function finishFreeRide(
+		id: string,
+		path: LatLng[],
+		distanceKm: number,
+		stats: NonNullable<RideInsights['stats']>
+	) {
+		finishing = true;
+		const owner = auth.user?.id;
+		try {
+			const names = await rideName(path, stats.startedAt);
+			if (!owner || auth.user?.id !== owner) return;
+			const last = path[path.length - 1];
+			const details = { stats, planned: null, weather: null };
+			insights = details;
+			freeSummary = true;
+			summaryExploreId = null;
+			summary = {
+				...names,
+				client_id: id,
+				origin_coords: [path[0][1], path[0][0]],
+				destination_coords: [last[1], last[0]],
+				path_coords: path.flatMap(([lat, lon]) => [lon, lat]),
+				distance_km: distanceKm,
+				duration_minutes: Math.round((stats.endedAt - stats.startedAt) / 60000),
+				ride_stats: toRideStatsPayload(details),
+				completed: true
+			};
+			await saveSummary();
+		} finally {
+			finishing = false;
+		}
+	}
 	const weatherWatch = useWeatherWatch();
 	let rerouting = $state(false);
 	let roadPois = $state.raw<RoadPoi[]>([]);
@@ -59,11 +176,24 @@
 	});
 
 	onMount(() => {
+		void rideNotice(null).catch(() => {});
+		const cleanup = listenForRideActions((finish) => {
+			if (!freeId || tracking.warning === null) return;
+			if (finish) void stopTracking(true);
+			else tracking.continueRide();
+		});
+		const persist = () => tracking.checkpoint(true);
+		window.addEventListener('pagehide', persist);
+		document.addEventListener('visibilitychange', persist);
 		void refreshPendingCount().catch(() => {});
 		const interval = setInterval(() => {
 			if (auth.isLoggedIn && connectivity.serverReady) void syncPendingRides();
 		}, 15000);
 		return () => {
+			cleanup();
+			window.removeEventListener('pagehide', persist);
+			document.removeEventListener('visibilitychange', persist);
+			persist();
 			clearInterval(interval);
 			if (tracking.active) tracking.stop();
 		};
@@ -76,7 +206,16 @@
 	let wasOffline = false;
 
 	$effect(() => {
-		if (offlineRestoreAttempted || connectivity.online) return;
+		if (
+			offlineRestoreAttempted ||
+			connectivity.online ||
+			!draftReady ||
+			draft ||
+			tracking.active ||
+			finishing ||
+			summary
+		)
+			return;
 		if (auth.loading || !auth.isLoggedIn || !route.mapRef || route.hasRoute) return;
 		offlineRestoreAttempted = true;
 		route.restoreOfflinePack().then((restored) => {
@@ -127,6 +266,7 @@
 		try {
 			await enqueueRide($state.snapshot(summary), summaryExploreId);
 			summaryStatus = 'local';
+			if (freeSummary) await idbDelete('cache', draftKey).catch(() => {});
 			void syncPendingRides();
 		} catch {
 			summaryStatus = 'failed';
@@ -176,7 +316,7 @@
 	let historyOpen = $state(false);
 	let exploreOpen = $state(false);
 	let showLocationDisclosure = $state(false);
-	const LOCATION_DISCLOSURE_KEY = 'trackride:background-location-disclosure-v1';
+	const LOCATION_DISCLOSURE_KEY = 'trackride:background-location-disclosure-v2';
 
 	function openHistory() {
 		historyOpen = true;
@@ -218,6 +358,12 @@
 
 	function beginTracking() {
 		vibrateHeavy();
+		if (pendingFree) {
+			if (route.originCoords || route.destCoords) route.clearCurrentRoute();
+			pendingFree = false;
+			recordFreeRide();
+			return;
+		}
 		route.lockSelectedRoute();
 		tracking.start({
 			plannedRoute: route.routeCoords,
@@ -231,7 +377,9 @@
 		mobile.setTab('map');
 	}
 
-	function startTracking() {
+	function startTracking(free = false) {
+		if (tracking.active || finishing || draft || summary) return;
+		pendingFree = free;
 		if (isStandaloneBuild && localStorage.getItem(LOCATION_DISCLOSURE_KEY) !== 'accepted') {
 			showLocationDisclosure = true;
 			return;
@@ -269,7 +417,16 @@
 		};
 	}
 
-	let pastRide = $state<{ ride: CreateRouteParams; insights: RideInsights } | null>(null);
+	let pastRide = $state<{
+		saved?: SavedRoute;
+		ride: CreateRouteParams;
+		insights: RideInsights;
+	} | null>(null);
+
+	function openPendingRide(entry: PendingRide) {
+		const ride = entry.routeParams;
+		if (ride.ride_stats) pastRide = { ride, insights: toRideInsights(ride.ride_stats) };
+	}
 
 	async function openPastRide(saved: SavedRoute) {
 		if (!saved.ride_stats) return;
@@ -285,6 +442,7 @@
 			}
 		}
 		pastRide = {
+			saved,
 			ride: {
 				name: saved.name,
 				origin_name: saved.origin_name,
@@ -300,13 +458,18 @@
 		};
 	}
 
-	async function stopTracking() {
+	async function stopTracking(atArrival = false) {
+		if (!tracking.active || finishing) return;
+		const id = freeId;
+		tracking.checkpoint(true);
+		freeId = null;
 		vibrateHeavy();
 		weatherWatch.reset();
-		const result = tracking.stop();
+		const result = tracking.stop(atArrival);
 		route.mapRef?.clearTracking();
 
 		if (result.path.length < 2 || result.distanceKm < 0.1) {
+			if (id) await idbDelete('cache', draftKey).catch(() => {});
 			toaster.warning({
 				title: 'Percurso muito curto',
 				description: 'Nenhum percurso registrado.'
@@ -314,6 +477,11 @@
 			return;
 		}
 
+		if (id && result.stats) {
+			await finishFreeRide(id, result.path, result.distanceKm, result.stats);
+			return;
+		}
+		freeSummary = false;
 		const completed = !!(
 			result.positionFresh &&
 			result.lastPosition &&
@@ -360,6 +528,24 @@
 				(mobile.activeTab === 'map' && !mobile.searchOpen && !historyOpen && !exploreOpen))
 	);
 
+	const showRecordButton = $derived(
+		draftReady &&
+			!draft &&
+			!finishing &&
+			!summary &&
+			!pastRide &&
+			!showLocationDisclosure &&
+			!route.hasRoute &&
+			!route.planning &&
+			!route.weatherLoading &&
+			(mobile.isMobile || (!route.originCoords && !route.destCoords)) &&
+			!tracking.active &&
+			!desktopProfileOpen &&
+			!historyOpen &&
+			!exploreOpen &&
+			!mobile.searchOpen &&
+			mobile.activeTab === 'map'
+	);
 	let showStartButton = $derived(
 		mobile.isMobile &&
 			!summary &&
@@ -378,7 +564,7 @@
 	</div>
 {:else}
 	<div class="flex h-dvh flex-col {mobile.isMobile ? '' : 'h-screen'}">
-		{#if !mobile.isMobile && auth.user}
+		{#if !mobile.isMobile && auth.user && !freeId}
 			<DesktopHeader
 				user={auth.user}
 				profileOpen={desktopProfileOpen}
@@ -411,6 +597,7 @@
 					</p>{:then { default: Map }}
 					<Map
 						bind:this={route.mapRef}
+						recordControl={showRecordButton}
 						controlsVisible={!mobile.isMobile ||
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
 						theme={theme.mode}
@@ -426,9 +613,14 @@
 						distanceKm={tracking.distanceKm}
 						elapsed={tracking.elapsedFormatted()}
 						speedKmh={tracking.speedKmh}
-						onStop={stopTracking}
+						free={!!freeId}
+						onStop={() => stopTracking(tracking.warning !== null)}
 					>
-						{#if rerouting || tracking.offRoute}
+						{#if freeId && tracking.gpsLost}
+							<span class="mt-1 text-xs font-medium text-amber-300" role="status">
+								Aguardando GPS
+							</span>
+						{:else if rerouting || tracking.offRoute}
 							<span class="mt-1 text-xs font-medium text-amber-300" role="status">
 								{rerouting ? 'Recalculando rota' : 'Fora da rota'}
 							</span>
@@ -498,29 +690,57 @@
 				{/if}
 
 				{#if !exploreOpen && !tracking.active}
-					<button
-						type="button"
-						onclick={openExplore}
-						class="absolute z-[500] flex h-11 w-11 items-center justify-center rounded-full shadow-lg"
-						style="bottom: {safeBottom}; left: {safeLeft}; background-color: var(--color-ride-route-500);"
-						title="Explorar rotas próximas"
+					<div
+						class="absolute z-[500] flex flex-col items-center gap-3"
+						style="bottom: {safeBottom}; left: {safeLeft};"
 					>
-						<Compass size={22} class="text-white" />
-					</button>
+						{#if showRecordButton}
+							<button
+								type="button"
+								class="grid h-11 w-11 place-items-center rounded-full bg-[#e33246] text-white shadow-lg active:scale-95"
+								title="Gravar pilotagem"
+								aria-label="Gravar pilotagem"
+								onclick={() => startTracking(true)}
+							>
+								<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+									<circle
+										cx="12"
+										cy="12"
+										r="10"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+									/>
+									<circle cx="12" cy="12" r="6" fill="currentColor" />
+								</svg>
+							</button>
+						{/if}
+						<button
+							type="button"
+							onclick={openExplore}
+							class="grid h-11 w-11 place-items-center rounded-full shadow-lg active:scale-95"
+							style="background-color: var(--color-ride-route-500);"
+							title="Explorar rotas próximas"
+						>
+							<Compass size={22} class="text-white" />
+						</button>
+					</div>
 				{/if}
 				{#if route.hasRoute || tracking.active}
 					<div
 						class="absolute z-[500] flex flex-col gap-2"
 						style="bottom: {safeBottom}; right: {safeRight};"
 					>
-						<button
-							type="button"
-							onclick={showRouteOverview}
-							class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-800/90 shadow-lg backdrop-blur-sm"
-							title="Ver rota inteira"
-						>
-							<Maximize2 size={18} class="text-ink" />
-						</button>
+						{#if !freeId || tracking.distanceKm > 0}
+							<button
+								type="button"
+								onclick={showRouteOverview}
+								class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-800/90 shadow-lg backdrop-blur-sm"
+								title="Ver rota inteira"
+							>
+								<Maximize2 size={18} class="text-ink" />
+							</button>
+						{/if}
 						<button
 							type="button"
 							onclick={recenterOnPosition}
@@ -565,22 +785,14 @@
 								<X size={18} />
 							</button>
 						</div>
-						{#await import('#lib/components/RouteHistory.svelte')}<p
-								class="p-4 text-sm text-surface-300"
-								role="status"
-							>
-								Carregando…
-							</p>{:then { default: RouteHistory }}
-							<RouteHistory
-								onSelect={(r) => {
-									historyOpen = false;
-									route.handleSelectSavedRoute(r);
-								}}
-								onViewSummary={openPastRide}
-							/>
-						{:catch}<p class="p-4 text-sm text-surface-300">
-								Não foi possível carregar este painel. Reabra o app para tentar novamente.
-							</p>{/await}
+						<RouteHistory
+							onSelect={(r) => {
+								historyOpen = false;
+								route.handleSelectSavedRoute(r);
+							}}
+							onViewSummary={openPastRide}
+							onViewPending={openPendingRide}
+						/>
 					</aside>
 				{:else}
 					<RouteWeather
@@ -673,21 +885,12 @@
 						class="absolute inset-0 bottom-[52px] z-[500] bg-surface-950"
 						transition:fly={transitions.panel}
 					>
-						{#await import('#lib/components/ProfilePanel.svelte')}<p
-								class="p-4 text-sm text-surface-300"
-								role="status"
-							>
-								Carregando…
-							</p>{:then { default: ProfilePanel }}
-							<ProfilePanel
-								user={auth.user}
-								onLogout={() => auth.logout()}
-								onUserUpdate={(u) => auth.setUser(u)}
-								onViewAllRoutes={openHistory}
-							/>
-						{:catch}<p class="p-4 text-sm text-surface-300">
-								Não foi possível carregar este painel. Reabra o app para tentar novamente.
-							</p>{/await}
+						<ProfilePanel
+							user={auth.user}
+							onLogout={() => auth.logout()}
+							onUserUpdate={(u) => auth.setUser(u)}
+							onViewAllRoutes={openHistory}
+						/>
 					</div>
 				{/if}
 
@@ -707,22 +910,14 @@
 								<X size={18} />
 							</button>
 						</div>
-						{#await import('#lib/components/RouteHistory.svelte')}<p
-								class="p-4 text-sm text-surface-300"
-								role="status"
-							>
-								Carregando…
-							</p>{:then { default: RouteHistory }}
-							<RouteHistory
-								onSelect={(r) => {
-									historyOpen = false;
-									route.handleSelectSavedRoute(r);
-								}}
-								onViewSummary={openPastRide}
-							/>
-						{:catch}<p class="p-4 text-sm text-surface-300">
-								Não foi possível carregar este painel. Reabra o app para tentar novamente.
-							</p>{/await}
+						<RouteHistory
+							onSelect={(r) => {
+								historyOpen = false;
+								route.handleSelectSavedRoute(r);
+							}}
+							onViewSummary={openPastRide}
+							onViewPending={openPendingRide}
+						/>
 					</div>
 				{/if}
 
@@ -776,7 +971,7 @@
 					>
 						<button
 							type="button"
-							onclick={startTracking}
+							onclick={() => startTracking()}
 							class="pointer-events-auto flex items-center gap-2 rounded-full px-5 py-3 shadow-lg"
 							style="background-color: var(--color-ride-alert-500);"
 						>
@@ -802,6 +997,47 @@
 	</div>
 {/if}
 
+{#if tracking.warning !== null || draft}
+	<div class="fixed inset-0 z-[1500] grid place-items-center bg-black/60 p-5">
+		<div
+			class="w-full max-w-sm rounded-2xl border border-surface-700 bg-surface-900 p-5 text-ink shadow-xl"
+			role="alertdialog"
+			aria-modal="true"
+			aria-labelledby="pause-title"
+		>
+			<h2 id="pause-title" class="text-lg font-semibold">
+				{draft ? 'Pilotagem interrompida' : 'Você está parado há 25 minutos'}
+			</h2>
+			<p class="my-4 text-sm text-surface-300">
+				{draft
+					? 'Recuperamos ' +
+						(draft.distanceM / 1000).toFixed(1) +
+						' km no aparelho. Você pode retomar ou salvar até o último trecho registrado.'
+					: 'A gravação termina após 30 minutos de parada. A chegada será registrada no horário em que você parou.'}
+			</p>
+			<button
+				class="w-full rounded-xl bg-primary-500 p-3 font-semibold text-white"
+				onclick={() => (draft ? recordFreeRide(draft) : tracking.continueRide())}
+			>
+				Continuar gravando
+			</button>
+			<button
+				class="mt-2 w-full rounded-xl bg-surface-800 p-3 font-semibold"
+				onclick={() => (draft ? finishDraft() : stopTracking(true))}
+			>
+				Encerrar agora
+			</button>
+		</div>
+	</div>
+{:else if finishing && !summary}
+	<div
+		role="status"
+		class="fixed inset-0 z-[1200] grid place-items-center bg-surface-950/80 text-white"
+	>
+		Preparando o resumo…
+	</div>
+{/if}
+
 {#if showLocationDisclosure}
 	<LocationDisclosure
 		onConfirm={acceptLocationDisclosure}
@@ -822,8 +1058,13 @@
 {#if pastRide && !summary}
 	<RideSummary
 		ride={pastRide.ride}
-		status="synced"
+		status={pastRide.saved || !syncStatus.pending ? 'synced' : 'local'}
 		insights={pastRide.insights}
+		savedId={pastRide.saved?.id}
+		onRenamed={(name) => {
+			if (pastRide?.saved) pastRide.saved.name = name;
+			else if (pastRide) pastRide.ride.name = name;
+		}}
 		onClose={() => (pastRide = null)}
 		onRetry={() => (pastRide = null)}
 	/>

@@ -40,11 +40,13 @@
 
 	let {
 		controlsVisible = true,
+		recordControl = false,
 		theme = 'dark',
 		onAlternativeSelect,
 		onRoadPois
 	}: {
 		controlsVisible?: boolean;
+		recordControl?: boolean;
 		theme?: ThemeMode;
 		onRoadPois?: (pois: RoadPoi[]) => void;
 		onAlternativeSelect?: (routeIndex: number) => void;
@@ -546,10 +548,11 @@
 	}
 
 	export function fitRoute(manual = true) {
-		if (!map || drawnRouteCoords.length === 0) return;
+		const overview = drawnRouteCoords.length ? drawnRouteCoords : navigating ? trailPath : [];
+		if (!map || overview.length < 2) return;
 		following = false;
 		recenter = null;
-		map.fitBounds(boundsFromCoords([...drawnRouteCoords, ...(routeAlternatives?.coords ?? [])]), {
+		map.fitBounds(boundsFromCoords([...overview, ...(routeAlternatives?.coords ?? [])]), {
 			...(manual && !navigating ? PLANNING_ZOOM : {}),
 			padding: routeAlternatives?.visible ? FIT_PADDING_WITH_ALTERNATIVES : 40,
 			bearing: 0,
@@ -775,6 +778,7 @@
 		bind:this={mapContainer}
 		class="theme-fixed-dark h-full w-full rounded-lg"
 		class:hide-controls={!controlsVisible}
+		class:record-visible={recordControl}
 		style="min-height: 100%;"
 	></div>
 	<svg class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
@@ -809,6 +813,9 @@
 	.theme-fixed-dark :global(.maplibregl-ctrl-bottom-left) {
 		bottom: calc(58px + env(safe-area-inset-bottom));
 		left: env(safe-area-inset-left);
+	}
+	.record-visible :global(.maplibregl-ctrl-bottom-left) {
+		inset: auto env(safe-area-inset-right) env(safe-area-inset-bottom) auto;
 	}
 	.theme-fixed-dark
 		:global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {

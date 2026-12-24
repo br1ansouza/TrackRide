@@ -1,6 +1,6 @@
 import { rideStatus } from './rideStatus.svelte';
 import type { LatLng } from '#lib/services/routing.js';
-import { RideStatsRecorder } from '#lib/services/rideStats.js';
+import { RideStatsRecorder, type RideCheckpoint } from '#lib/services/rideStats.js';
 import type { NavigationFix } from '#lib/utils/navigationMotion.js';
 import { bearingAlongPath, calculateBearing, haversineM } from '#lib/utils/mapHelpers.js';
 import type { RoadPosition } from '#lib/utils/roadAhead.js';
@@ -28,6 +28,22 @@ const SPEED_ALPHA = 0.5;
 const SPEED_STALE_MS = 1500;
 const SPEED_TICK_MS = 100;
 
+export interface FreeRideDraft {
+	id: string;
+	path: LatLng[];
+	distanceM: number;
+	stats: RideCheckpoint;
+	extendedAt: number | null;
+}
+
+export interface FreeRideOptions {
+	id: string;
+	draft?: FreeRideDraft;
+	persist: (draft: FreeRideDraft) => void;
+	warn: (arrival: number | null) => void;
+	finish: () => void;
+}
+
 export interface TrackingOptions {
 	plannedRoute: LatLng[];
 	approachRoute?: LatLng[];
@@ -52,6 +68,46 @@ export function useTracking() {
 	let lastFix: GeoFix | null = null;
 	let statsRecorder: RideStatsRecorder | null = null;
 	let lastFixAt = 0;
+	let free: FreeRideOptions | null = null;
+	let warning = $state<number | null>(null);
+	let extendedAt: number | null = null;
+	let lastSaved = 0;
+
+	function checkpoint(force = false) {
+		if (!free || !statsRecorder || trackedPath.length < 2 || distanceM < 50) return;
+		const now = Date.now();
+		if (!force && now - lastSaved < 10_000) return;
+		lastSaved = now;
+		free.persist({
+			id: free.id,
+			path: [...trackedPath],
+			distanceM,
+			stats: statsRecorder.checkpoint(),
+			extendedAt
+		});
+	}
+
+	function updateIdle() {
+		if (!free || !statsRecorder) return;
+		const arrival = statsRecorder.stationarySince;
+		const action = arrival === extendedAt ? null : statsRecorder.idleAction(Date.now());
+		if (action === 'finish') {
+			free.finish();
+			return;
+		}
+		const next = action === 'warn' ? arrival : null;
+		if (next !== warning) {
+			warning = next;
+			checkpoint(true);
+			free.warn(next);
+		}
+	}
+
+	function continueRide() {
+		if (warning === null) return;
+		extendedAt = warning;
+		updateIdle();
+	}
 	let targetSpeedMs = 0;
 	let plannedRoute: LatLng[] = [];
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
@@ -234,7 +290,16 @@ export function useTracking() {
 			return;
 		}
 
+		if (free && fix.accuracyM !== null && fix.accuracyM > ACCURACY_DISTANCE_M) return;
 		targetSpeedMs = instantSpeedMs(fix);
+		const anchor = statsRecorder?.stationaryPosition;
+		if (
+			free &&
+			anchor &&
+			targetSpeedMs < 2.5 &&
+			haversineM(anchor, fix.coords) < Math.max(12, fix.accuracyM ?? 0)
+		)
+			targetSpeedMs = 0;
 		if (targetSpeedMs < STOPPED_MS) {
 			targetSpeedMs = 0;
 			speedMs = 0;
@@ -247,7 +312,10 @@ export function useTracking() {
 		} else {
 			const d = haversineM(last, fix.coords);
 			const preciseEnough = fix.accuracyM === null || fix.accuracyM <= ACCURACY_DISTANCE_M;
-			if (d >= MIN_STEP_M && preciseEnough && targetSpeedMs >= STOPPED_MS) {
+			if (free && !lastFix && d > 200) {
+				trackedPath.push(fix.coords);
+				moved = true;
+			} else if (d >= MIN_STEP_M && preciseEnough && targetSpeedMs >= STOPPED_MS) {
 				distanceM += d;
 				trackedPath.push(fix.coords);
 				moved = true;
@@ -263,6 +331,8 @@ export function useTracking() {
 		checkOffRoute(fix);
 
 		updateNavigation(fix, moved);
+		checkpoint(trackedPath.length === 2 && moved);
+		updateIdle();
 	}
 
 	function tickSpeed() {
@@ -272,7 +342,11 @@ export function useTracking() {
 		if (speedMs < STOPPED_MS) speedMs = 0;
 	}
 
-	function start(options?: TrackingOptions) {
+	function start(options?: TrackingOptions, session?: FreeRideOptions) {
+		free = session ?? null;
+		lastSaved = 0;
+		extendedAt = session?.draft?.extendedAt ?? null;
+		warning = null;
 		rideStatus.active = true;
 		offRoute = false;
 		gpsLost = false;
@@ -286,8 +360,14 @@ export function useTracking() {
 		targetSpeedMs = 0;
 		lastFix = null;
 		lastFixAt = Date.now();
-		startTime = Date.now();
-		statsRecorder = new RideStatsRecorder(startTime);
+		const draft = session?.draft;
+		startTime = draft?.stats.startedAt ?? Date.now();
+		statsRecorder = new RideStatsRecorder(startTime, draft?.stats);
+		if (draft) {
+			distanceM = draft.distanceM;
+			trackedPath = [...draft.path];
+			displayPath = [...draft.path];
+		}
 		elapsed = 0;
 		snapIndex = 0;
 		lastRerouteAt = 0;
@@ -314,6 +394,7 @@ export function useTracking() {
 		timerInterval = setInterval(() => {
 			elapsed = Math.floor((Date.now() - startTime) / 1000);
 			gpsLost = Date.now() - lastFixAt > 15000;
+			updateIdle();
 		}, 1000);
 		speedInterval = setInterval(tickSpeed, SPEED_TICK_MS);
 
@@ -334,7 +415,11 @@ export function useTracking() {
 		resetOffRoute();
 	}
 
-	function stop() {
+	function stop(atArrival = false) {
+		const endedAt = (atArrival ? statsRecorder?.stationarySince : null) ?? Date.now();
+		if (warning !== null) free?.warn(null);
+		free = null;
+		warning = null;
 		clearInterval(timerInterval);
 		clearInterval(speedInterval);
 		stopBackgroundWatch();
@@ -343,8 +428,8 @@ export function useTracking() {
 			lastPosition: lastFix?.coords ?? null,
 			positionFresh: lastFix !== null && Date.now() - lastFixAt < 15000,
 			distanceKm: Math.round(distanceM / 100) / 10,
-			durationMinutes: Math.round((Date.now() - startTime) / 60000),
-			stats: statsRecorder?.finish(Date.now(), distanceM) ?? null
+			durationMinutes: Math.round((endedAt - startTime) / 60000),
+			stats: statsRecorder?.finish(endedAt, distanceM) ?? null
 		};
 		statsRecorder = null;
 		rideStatus.active = false;
@@ -419,6 +504,11 @@ export function useTracking() {
 		get speedKmh() {
 			return speedKmh;
 		},
+		get warning() {
+			return warning;
+		},
+		checkpoint,
+		continueRide,
 		start,
 		stop,
 		updatePlannedRoute
