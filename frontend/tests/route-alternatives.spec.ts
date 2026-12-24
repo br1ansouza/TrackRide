@@ -217,3 +217,33 @@ test('weather shows the curve distance beside the score on mobile', async ({ pag
 	}
 	expect(errors).toEqual([]);
 });
+
+test('fuel suggestions limit routing to 12 stations and skip excessive detours', async ({
+	page
+}) => {
+	const { errors, routeRequests } = await openPlanner(page, [fastest]);
+	const stations = Array.from({ length: 80 }, (_, index) => ({
+		name: 'Posto ' + index,
+		lat: -28.8 + index / 1000,
+		lon: COAST_LON,
+		brand: index === 30 ? 'petrobras' : index === 40 ? 'shell' : null
+	}));
+	await page.route('**/api/fuel-stations**', (route) => route.fulfill({ json: stations }));
+	let matrixPoints: string[] = [];
+	await page.route('**/api/route-matrix**', (route) => {
+		matrixPoints = new URL(route.request().url()).searchParams.get('coords')!.split(';');
+		const distances = matrixPoints.map(() => matrixPoints.map(() => 25000));
+		distances[0][1] = 50000;
+		distances[0][2] += 3000;
+		return route.fulfill({ json: { code: 'Ok', distances } });
+	});
+	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Clima', exact: true }).click();
+	await page.getByRole('button', { name: 'Adicionar parada' }).click();
+	await page.getByRole('button', { name: 'Sugerir postos' }).click();
+	await expect.poll(() => routeRequests.length).toBe(2);
+	expect(matrixPoints).toHaveLength(14);
+	expect(matrixPoints.slice(2, 4)).toEqual([30, 40].map((i) => `${COAST_LON},${stations[i].lat}`));
+	expect(routeRequests[1]).toContain(matrixPoints[3]);
+	expect(errors).toEqual([]);
+});
