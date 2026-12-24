@@ -55,6 +55,7 @@ percursos encerrados entram numa fila e sincronizam quando a rede volta.
 
 **Paradas e postos.** Sugere postos reais do OpenStreetMap a cada X km de autonomia da moto,
 usando os postos já marcados como âncora para não duplicar sugestão em trecho já coberto.
+O Android inclui o [catálogo de postos do Brasil](docs/postos.md) e usa o OSRM para validar o desvio.
 
 **Rotas públicas.** Consulta por proximidade em PostGIS mostra rotas que outras pessoas
 compartilharam num raio de 80 km, com curtidas e contador de quem já percorreu.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { bumpBadge } from '#lib/utils/bumpSign.js';
 	import { CloudRain, Video, Octagon, ChevronDown, X } from 'lucide-svelte';
 	import type { WeatherAhead } from '#lib/services/weatherAhead.js';
 	import type { RoadAhead } from '#lib/utils/roadAhead.js';
@@ -55,11 +56,9 @@
 		{/key}
 		<div class="ride-badge">
 			{#snippet content()}
-				<span class="symbol" aria-hidden="true">
+				<span class="symbol" class:bump={kind === 'traffic_calming'} aria-hidden="true">
 					{#if kind === 'traffic_calming'}
-						<svg viewBox="0 0 28 28" width="28" height="28" fill="currentColor">
-							<path d="M2 19h24v-2C21 17 21 7 14 7S7 17 2 17zM2 21h24v2H2z" />
-						</svg>
+						<canvas use:bumpBadge width="96" height="96" class="size-10"></canvas>
 					{:else if kind === 'stop'}
 						<Octagon size={34} strokeWidth={1.5} fill="#c32827" /><b>{title}</b>
 					{:else if kind === 'speed_camera'}
@@ -210,6 +209,9 @@
 		background: var(--tone);
 		color: #111820;
 		border-radius: 10px;
+	}
+	.symbol.bump {
+		background: transparent;
 	}
 	.symbol > :global(*) {
 		grid-area: 1 / 1;

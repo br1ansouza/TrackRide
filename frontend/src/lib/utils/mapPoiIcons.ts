@@ -1,3 +1,4 @@
+import { drawBumpSign } from './bumpSign';
 import type * as maplibregl from 'maplibre-gl';
 import type { RoadPoiKind } from '#lib/services/external/overpass.js';
 import { cssVar } from '#lib/utils/color.js';
@@ -109,34 +110,13 @@ function stopSign(): ImageData {
 	});
 }
 
-function speedBump(): ImageData {
-	return canvas((context) => {
-		context.strokeStyle = tone('--color-surface-950', '#080b12');
-		context.lineWidth = 13;
-		context.beginPath();
-		context.moveTo(7, 48);
-		context.bezierCurveTo(18, 48, 19, 22, 32, 22);
-		context.bezierCurveTo(45, 22, 46, 48, 57, 48);
-		context.stroke();
-		context.strokeStyle = tone('--color-ride-location-300', '#a78bfa');
-		context.lineWidth = 7;
-		context.stroke();
-		context.strokeStyle = tone('--color-surface-50', '#f8fafc');
-		context.lineWidth = 4;
-		context.beginPath();
-		context.moveTo(7, 56);
-		context.lineTo(57, 56);
-		context.stroke();
-	});
-}
-
 export function registerRoadPoiIcons(map: maplibregl.Map): void {
 	toneScope = map.getContainer();
 	const icons: [RoadPoiKind, ImageData][] = [
 		['traffic_signals', trafficSignal()],
 		['speed_camera', speedCamera()],
 		['stop', stopSign()],
-		['traffic_calming', speedBump()]
+		['traffic_calming', canvas((context) => drawBumpSign(context, map.getContainer()))]
 	];
 	icons.forEach(([kind, image]) => {
 		const name = `road-poi-${kind}`;
