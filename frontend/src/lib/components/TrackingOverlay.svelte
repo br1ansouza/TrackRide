@@ -1,9 +1,18 @@
 <script lang="ts">
+	import LaneGuidance from './LaneGuidance.svelte';
+	import type { LaneAdvice } from '../utils/guidance';
+	import { onMount } from 'svelte';
+	import { keepRideVisible } from '../services/rideScreen';
 	import type { Snippet } from 'svelte';
 	import { Square, Route, Clock, Gauge } from 'lucide-svelte';
 	import { safeTop, safeBottom } from '#lib/utils/safeArea.js';
 
+	onMount(keepRideVisible);
+
 	interface Props {
+		waiting: boolean;
+		remaining: number | null;
+		guide: LaneAdvice | null;
 		distanceKm: number;
 		elapsed: string;
 		speedKmh: number;
@@ -12,7 +21,17 @@
 		children?: Snippet;
 	}
 
-	let { distanceKm, elapsed, speedKmh, free = false, onStop, children }: Props = $props();
+	let {
+		waiting,
+		remaining,
+		guide,
+		distanceKm,
+		elapsed,
+		speedKmh,
+		free = false,
+		onStop,
+		children
+	}: Props = $props();
 
 	const SPEED_TAU = 0.25;
 
@@ -39,7 +58,7 @@
 	<div
 		class="flex flex-col items-center rounded-2xl bg-surface-900/90 px-5 py-3 shadow-lg backdrop-blur-sm"
 	>
-		<div class="flex items-center gap-4">
+		<div class="flex items-center gap-3">
 			<div class="flex flex-col items-center">
 				<span class="text-lg font-bold text-ink">{distanceKm}</span>
 				<span class="flex items-center gap-1 text-[10px] text-surface-400">
@@ -61,14 +80,31 @@
 				</span>
 			</div>
 		</div>
+		{#if remaining !== null}
+			<div class="mt-1 text-xs font-semibold text-ink">
+				Faltam {remaining < 1000
+					? Math.round(remaining) + ' m'
+					: (remaining / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'}
+			</div>
+		{/if}
 		{@render children?.()}
 	</div>
 </div>
 
 <div
 	class="pointer-events-none absolute inset-x-0 z-[700] flex justify-center"
-	style="bottom: {safeBottom};"
+	style="bottom: {safeBottom}; flex-direction:column; align-items:center; gap:10px;"
 >
+	{#if waiting}
+		<div
+			role="status"
+			class="max-w-[calc(100vw-116px)] text-center rounded-full bg-surface-900/95 px-4 py-2 text-xs font-semibold text-ink shadow"
+		>
+			O tempo começa quando você se mover
+		</div>
+	{:else if guide}
+		<LaneGuidance {guide} />
+	{/if}
 	<button
 		type="button"
 		onclick={onStop}

@@ -81,6 +81,7 @@ export function useRouteSearch() {
 	let saving = $state(false);
 	let routeSaved = $state(false);
 	let stops = $state<RouteStopEntry[]>([]);
+	let lanes = $state.raw<RouteData['lanes']>();
 	let routeCoords = $state.raw<LatLng[]>([]);
 	let approachRoute = $state<ApproachRoute | null>(null);
 	let exploreRouteId = $state<number | null>(null);
@@ -207,6 +208,7 @@ export function useRouteSearch() {
 
 	async function processWeather(routeData: RouteData) {
 		const version = ++weatherRequestVersion;
+		lanes = routeData.lanes;
 		routeCoords = routeData.coords;
 		routeDistanceM = routeData.totalDistance;
 		routeCharacter = null;
@@ -568,6 +570,7 @@ export function useRouteSearch() {
 		if (pack.stops.length > 0) mapRef.showStopMarkers(pack.stops);
 
 		weatherPoints = pack.weatherPoints;
+		lanes = pack.routeData.lanes;
 		routeCoords = pack.routeData.coords;
 		mapRef.showWeatherMarkers(pack.weatherPoints);
 		mapRef.showRouteConditions(pack.routeData.coords, pack.weatherPoints);
@@ -772,6 +775,9 @@ export function useRouteSearch() {
 		},
 		get stops() {
 			return stops;
+		},
+		get lanes() {
+			return lanes;
 		},
 		get routeCoords() {
 			return routeCoords;

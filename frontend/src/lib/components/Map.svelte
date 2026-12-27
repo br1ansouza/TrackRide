@@ -287,7 +287,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': color('route-casing'),
-				'line-width': widthByZoom(6, 15, 24),
+				'line-width': widthByZoom(8, 16, 25),
 				'line-opacity': 0.85
 			}
 		});
@@ -313,7 +313,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': conditionsColor(appliedTheme, scope),
-				'line-width': widthByZoom(5, 11, 18),
+				'line-width': widthByZoom(3, 7, 12),
 				'line-opacity': ['get', 'opacity']
 			}
 		});
@@ -777,6 +777,7 @@
 	<div
 		bind:this={mapContainer}
 		class="theme-fixed-dark h-full w-full rounded-lg"
+		class:navigating
 		class:hide-controls={!controlsVisible}
 		class:record-visible={recordControl}
 		style="min-height: 100%;"
@@ -832,5 +833,15 @@
 	.hide-controls :global(.maplibregl-ctrl-attrib),
 	.hide-controls :global(.maplibregl-ctrl) {
 		display: none;
+	}
+	@media (orientation: landscape) and (min-width: 530px) {
+		.navigating :global(.maplibregl-ctrl-bottom-left) {
+			bottom: calc(100px + env(safe-area-inset-bottom));
+		}
+	}
+	@media (orientation: landscape) and (min-width: 530px) and (max-width: 710px) {
+		.navigating :global(.maplibregl-ctrl-bottom-left) {
+			bottom: env(safe-area-inset-bottom);
+		}
 	}
 </style>

@@ -6,9 +6,11 @@
 
 	let {
 		road,
+		speedKmh,
 		weather,
 		onDismiss
 	}: {
+		speedKmh: number;
 		road: RoadAhead | null;
 		weather: WeatherAhead | null;
 		onDismiss: () => void;
@@ -25,10 +27,12 @@
 	const danger = $derived(
 		road ? kind === 'stop' || kind === 'speed_camera' : weather?.severity === 'danger'
 	);
+	const limit = $derived(kind === 'speed_camera' ? road?.poi.limitKmh : undefined);
+	const urgent = $derived(limit !== undefined && speedKmh >= limit);
 	const title = $derived.by(() => {
 		switch (kind) {
 			case 'speed_camera':
-				return 'Radar';
+				return limit ? 'Radar · ' + limit + ' km/h' : 'Radar';
 			case 'stop':
 				return 'Pare';
 			case 'traffic_calming':
@@ -46,6 +50,8 @@
 	<div
 		class="notice"
 		class:danger
+		class:camera={kind === 'speed_camera'}
+		class:urgent
 		class:rain={kind === 'rain'}
 		class:stop={kind === 'stop'}
 		class:brief={kind === 'stop' || kind === 'traffic_calming'}
@@ -109,6 +115,16 @@
 		inset: 0;
 		z-index: 710;
 		pointer-events: none;
+	}
+	.camera .glow {
+		animation: none;
+		opacity: 0.22;
+		transition: opacity 0.25s;
+	}
+	.camera.urgent .glow {
+		opacity: 1;
+		border-width: 4px;
+		box-shadow: inset 0 0 30px 4px #ff3026;
 	}
 	.brief {
 		--duration: 4s;
@@ -178,7 +194,7 @@
 	}
 	.ride-badge {
 		position: absolute;
-		top: calc(100px + env(safe-area-inset-top));
+		top: calc(124px + env(safe-area-inset-top));
 		right: calc(16px + env(safe-area-inset-right));
 		background: #111820;
 		color: white;
