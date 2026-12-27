@@ -428,6 +428,13 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 		await page.setViewportSize({ width, height });
 		const board = await page.locator('.guidance').boundingBox();
 		const stop = await page.getByText('Encerrar rota').boundingBox();
+		const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
+		if (credit)
+			expect(
+				credit.x + credit.width <= board!.x ||
+					credit.y + credit.height <= board!.y ||
+					credit.y >= board!.y + board!.height
+			).toBeTruthy();
 		expect(board!.x).toBeGreaterThanOrEqual(0);
 		expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
 	}
