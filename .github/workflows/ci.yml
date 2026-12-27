@@ -92,14 +92,14 @@ jobs:
 
       - name: Verify public files
         run: |
-          node --test ../scripts/check-public-files.test.mjs
-          node ../scripts/check-public-files.mjs static ../backend/public
+          node --test ../scripts/check-public-files.test.mts
+          node ../scripts/check-public-files.mts static ../backend/public
 
       - name: Test connection and trip synchronization
-        run: node ../scripts/connection-sync.test.mjs
+        run: node ../scripts/connection-sync.test.mts
 
       - name: Test proxy input validation
-        run: node --test ../scripts/proxy-input.test.mjs
+        run: node --test ../scripts/proxy-input.test.mts
 
       - name: Type-check with svelte-check
         run: npm run check
