@@ -19,7 +19,13 @@
 		boundsFromCoords,
 		closestRouteIndex
 	} from '#lib/utils/mapHelpers.js';
-	import { fetchRoute, fetchRoutes, type LatLng, type RouteData } from '#lib/services/routing.js';
+	import {
+		fetchRoute,
+		fetchRoutes,
+		type RoutePlan,
+		type LatLng,
+		type RouteData
+	} from '#lib/services/routing.js';
 	import type { WeatherPoint } from '#lib/services/weather.js';
 	import { fetchRoadPois } from '#lib/services/gateway.js';
 	import { roadPoisOnRoute } from '#lib/utils/roadPoiFilter.js';
@@ -426,19 +432,25 @@
 	export async function drawRouteOptions(
 		originCoords: LatLng,
 		destCoords: LatLng,
-		waypoints: LatLng[] = []
-	): Promise<RouteData[]> {
+		waypoints: LatLng[],
+		signal: AbortSignal
+	): Promise<RoutePlan | null> {
 		await mapReady;
-		if (!map) return [];
+		if (!map) return null;
 		clearRoute();
 		const version = drawVersion;
 		placeRouteMarkers(originCoords, destCoords);
-		const options = await fetchRoutes(originCoords, destCoords, waypoints);
-		if (options.length === 0 || version !== drawVersion) return [];
-		if (!renderRouteLine(originCoords, destCoords, options[0], true)) return [];
+		const plan = await fetchRoutes(originCoords, destCoords, waypoints, signal);
+		const { options } = plan;
+		if (signal.aborted || options.length === 0 || version !== drawVersion) return null;
+		if (!renderRouteLine(originCoords, destCoords, options[0], true)) return null;
 		routeAlternatives?.render(options, 0);
 		fitRoute(false);
-		return options;
+		return plan;
+	}
+
+	export function revealAlternatives(options: RouteData[], selectedIndex: number) {
+		routeAlternatives?.render(options, selectedIndex, true);
 	}
 
 	export function showRouteOption(options: RouteData[], selectedIndex: number) {

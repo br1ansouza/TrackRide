@@ -74,6 +74,10 @@ export function likelyUnpavedM(steps: RouteStep[]): number {
 	return total;
 }
 
+export function likelyUnpaved(steps: RouteStep[]): boolean {
+	return likelyUnpavedM(steps) > UNPAVED_TOLERANCE_M;
+}
+
 function isDistinct(candidate: RouteData, option: RouteData): boolean {
 	const shared = sharedFraction(candidate.coords, option.coords);
 	return shared <= MAX_SHARED_FRACTION && candidate.totalDistance * (1 - shared) >= MIN_DIVERGENT_M;
@@ -86,7 +90,7 @@ export function pickRouteOptions(candidates: RouteCandidate[]): RouteData[] {
 	const accepted: RouteData[] = [fastest.data];
 	for (const candidate of ordered.slice(1)) {
 		if (candidate.data.totalDuration > fastest.data.totalDuration * MAX_DURATION_RATIO) continue;
-		if (likelyUnpavedM(candidate.steps) > UNPAVED_TOLERANCE_M) continue;
+		if (likelyUnpaved(candidate.steps)) continue;
 		if (accepted.every((option) => isDistinct(candidate.data, option))) {
 			accepted.push(candidate.data);
 		}

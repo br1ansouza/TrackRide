@@ -71,7 +71,7 @@ function forecast(lon: number) {
 	};
 }
 
-async function openPlanner(page: Page, routes: object[]) {
+async function openPlanner(page: Page, routes: object[], extraResponses: (object | null)[] = []) {
 	const errors: string[] = [];
 	const routeRequests: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -106,9 +106,11 @@ async function openPlanner(page: Page, routes: object[]) {
 			]
 		});
 	});
-	await page.route('**/api/route?**', (route) => {
+	await page.route('**/api/route?**', async (route) => {
 		routeRequests.push(route.request().url());
-		return route.fulfill({ json: { code: 'Ok', routes } });
+		const extra = routeRequests.length > 1 ? await extraResponses.shift() : undefined;
+		if (extra === null) return route.fulfill({ status: 502 });
+		return route.fulfill({ json: { code: 'Ok', routes: extra ? [extra] : routes } });
 	});
 	await page.route('**/api/forecast**', (route) =>
 		route.fulfill({
@@ -240,10 +242,115 @@ test('fuel suggestions limit routing to 12 stations and skip excessive detours',
 	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Clima', exact: true }).click();
 	await page.getByRole('button', { name: 'Adicionar parada' }).click();
+	const beforeSuggestions = routeRequests.length;
 	await page.getByRole('button', { name: 'Sugerir postos' }).click();
-	await expect.poll(() => routeRequests.length).toBe(2);
+	await expect.poll(() => routeRequests.length).toBe(beforeSuggestions + 1);
 	expect(matrixPoints).toHaveLength(14);
 	expect(matrixPoints.slice(2, 4)).toEqual([30, 40].map((i) => `${COAST_LON},${stations[i].lat}`));
-	expect(routeRequests[1]).toContain(matrixPoints[3]);
+	expect(routeRequests.at(-1)).toContain(matrixPoints[3]);
+	expect(errors).toEqual([]);
+});
+
+const shallowBend = osrmRoute(path(-48.3), 12_000, pavedSteps);
+const highwayProbe = osrmRoute(path(-48.8), 7000, [
+	{ ref: 'PR-419', distance: 15000, duration: 900, geometry: { coordinates: [[-48.8, -28.25]] } }
+]);
+
+test('finds a second highway across a shallow bend without adding a user stop', async ({
+	page
+}) => {
+	const coords = path(-48.8);
+	const via = {
+		...osrmRoute(coords, 13_800, pavedSteps),
+		legs: [
+			osrmRoute(coords.slice(0, 26), 6900, pavedSteps).legs[0],
+			osrmRoute(coords.slice(25), 6900, pavedSteps).legs[0]
+		]
+	};
+	let release!: (response: object) => void;
+	const delayed = new Promise<object>((resolve) => {
+		release = resolve;
+	});
+	const { routeRequests, errors } = await openPlanner(page, [shallowBend], [highwayProbe, delayed]);
+	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
+	await expect(page.locator('.map-route-option-label')).toHaveCount(0);
+	release(via);
+	const options = page.getByRole('radio');
+	await expect(options).toHaveCount(2);
+	await expect(options.first()).toHaveAttribute('aria-checked', 'true');
+	await expect(page.locator('.map-route-option-label')).toBeVisible();
+	expect(routeRequests).toHaveLength(3);
+	const probe = new URL(routeRequests[1]).searchParams.get('coords')!;
+	expect(Number(probe.split(',')[0])).toBeLessThan(COAST_LON);
+	expect(new URL(routeRequests[2]).searchParams.get('coords')).toBe(
+		'-48.5,-27;-48.8,-28.25;-48.5,-29.5'
+	);
+	await options.last().click();
+	await expect(options.last()).toHaveAttribute('aria-checked', 'true');
+	expect(routeRequests).toHaveLength(3);
+	expect(errors).toEqual([]);
+});
+
+test('keeps the original trip if the extra highway request fails', async ({ page }) => {
+	const { routeRequests, errors } = await openPlanner(page, [shallowBend], [highwayProbe, null]);
+	await expect(page.getByRole('button', { name: 'Começar rota', exact: true })).toBeVisible();
+	await expect(page.getByRole('radiogroup')).toHaveCount(0);
+	await expect.poll(() => routeRequests.length).toBe(3);
+	expect(errors).toEqual([]);
+});
+
+test('tries both sides of a straight road, keeps stops and skips short trips', async ({ page }) => {
+	const requests: string[] = [];
+	const primary = {
+		...fastest,
+		distance: 100_000,
+		legs: [
+			{ distance: 20_000, annotation: { distance: Array(10).fill(2000) } },
+			{ distance: 80_000, annotation: { distance: Array(40).fill(2000) } }
+		]
+	};
+	const responses = [
+		primary,
+		fastest,
+		osrmRoute(path(-48.6), 2000, [
+			{ ref: 'SC-1', distance: 7000, duration: 400, geometry: { coordinates: [[-48.6, -28.5]] } }
+		]),
+		{ ...inland, distance: 110_000, legs: [{}, {}, {}] },
+		{ ...fastest, distance: 12_000 }
+	];
+	await page.route('**/api/route?**', async (route) => {
+		requests.push(new URL(route.request().url()).searchParams.get('coords')!);
+		return route.fulfill({ json: { code: 'Ok', routes: [responses.shift()] } });
+	});
+	await page.goto('/login');
+	const counts = await page.evaluate(async () => {
+		const { fetchRoutes } = await import('/src/lib/services/routing.ts');
+		const long = await fetchRoutes([-27, -48.5], [-29.5, -48.5], [[-27.5, -48.5]]);
+		const alternatives = await long.additional;
+		const short = await fetchRoutes([-27, -48.5], [-27.1, -48.5]);
+		return [alternatives.length, short.options.length];
+	});
+	expect(counts).toEqual([2, 1]);
+	expect(requests).toHaveLength(5);
+	expect(Number(requests[1].split(',')[0])).toBeGreaterThan(COAST_LON);
+	expect(Number(requests[2].split(',')[0])).toBeLessThan(COAST_LON);
+	expect(requests[3]).toBe('-48.5,-27;-48.5,-27.5;-48.6,-28.5;-48.5,-29.5');
+});
+
+test('starting navigation cancels the pending alternative', async ({ page }) => {
+	let release!: (response: object) => void;
+	const delayed = new Promise<object>((resolve) => {
+		release = resolve;
+	});
+	const cancelled = page.waitForEvent('requestfailed', (request) =>
+		request.url().includes('/api/route?')
+	);
+	const { routeRequests, errors } = await openPlanner(page, [shallowBend], [delayed]);
+	await expect.poll(() => routeRequests.length).toBe(2);
+	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	await cancelled;
+	release(highwayProbe);
+	await expect(page.locator('.map-route-option-label')).toHaveCount(0);
+	await expect(page.getByRole('radiogroup')).toHaveCount(0);
 	expect(errors).toEqual([]);
 });
