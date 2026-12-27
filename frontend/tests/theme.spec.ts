@@ -276,7 +276,7 @@ test('one switch disables ride alerts across reloads', async ({ page }) => {
 		return request.fulfill({ json: forecast });
 	});
 	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
-	await expect(page.getByText('00:01', { exact: true })).toBeVisible();
+	await expect(page.getByText('00:00', { exact: true })).toBeVisible();
 	await expect(page.locator('.glow')).toHaveCount(0);
 	expect(requests).toBe(0);
 	expect(errors).toEqual([]);
@@ -340,7 +340,7 @@ test('a nearby sign takes priority over rain until the rider passes it', async (
 	await expect(glow).toHaveCSS('animation-duration', '4s');
 	await sendGps(-27.005);
 	await expect(page.getByText('Radar', { exact: true })).toBeVisible();
-	await expect(glow).toHaveCSS('animation-duration', '7s');
+	await expect(glow).toHaveCSS('opacity', '0.22');
 	await sendGps(-27.006);
 	await expect(page.getByText('Lombada', { exact: true })).toBeHidden();
 	await rain.click();
@@ -359,4 +359,60 @@ test('map credits start compact and can be opened and closed', async ({ page }) 
 	await expect(credit).toBeVisible();
 	await button.click();
 	await expect(credit).toBeHidden();
+});
+
+test('lane selection within 1 km and live camera threshold', async ({ page }) => {
+	await page.addInitScript(() => {
+		const callbacks = new Set<PositionCallback>();
+		navigator.geolocation.watchPosition = (cb) => {
+			callbacks.add(cb);
+			return callbacks.size;
+		};
+		window.addEventListener('ride-fix', (event) => {
+			const [latitude, kmh] = (event as CustomEvent<number[]>).detail;
+			for (const cb of callbacks)
+				cb({
+					timestamp: Date.now(),
+					coords: { latitude, longitude: -48.5, accuracy: 5, speed: kmh / 3.6, heading: 180 }
+				} as GeolocationPosition);
+		});
+	});
+	await openApp(page);
+	const steps = [
+		{
+			distance: 280000,
+			duration: 12000,
+			intersections: [
+				{ location: coordinates[1], lanes: [{ valid: false }, { valid: false }, { valid: true }] }
+			]
+		}
+	];
+	await page.route('**/api/route?**', (r) =>
+		r.fulfill({ json: { code: 'Ok', routes: [{ ...route, legs: [{ ...route.legs[0], steps }] }] } })
+	);
+	await page.route('**/api/road-pois**', (r) =>
+		r.fulfill({ json: [{ kind: 'speed_camera', lat: -27.043, lon: -48.5, limitKmh: 110 }] })
+	);
+	await planRoute(page);
+	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	await expect(page.getByText('O tempo começa quando você se mover')).toBeVisible();
+	const fix = (lat: number, kmh: number) =>
+		page.evaluate(
+			(detail) => {
+				window.dispatchEvent(new CustomEvent('ride-fix', { detail }));
+			},
+			[lat, kmh]
+		);
+	const right = page.getByText('Fique à direita');
+	await fix(-27.04, 80);
+	await expect(page.getByText(/Faltam .* km/)).toBeVisible();
+	await expect(right).toBeHidden();
+	await fix(-27.042, 80);
+	await expect(right).toBeVisible();
+	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '0.22');
+	await fix(-27.0421, 110);
+	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
+	await fix(-27.051, 90);
+	await expect(right).toBeHidden();
+	await expect(page.locator('.camera')).toHaveCount(0);
 });

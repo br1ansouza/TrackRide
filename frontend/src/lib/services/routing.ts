@@ -1,3 +1,4 @@
+import { laneGuides, type LaneGuide } from '../utils/guidance';
 import { fetchOsrmRoute } from './gateway';
 import type { OsrmRouteResponse } from './external/osrm';
 import { pickRouteOptions } from './routeAlternatives';
@@ -6,6 +7,7 @@ import { haversineM } from '#lib/utils/mapHelpers.js';
 export type LatLng = [number, number];
 
 export interface RouteData {
+	lanes?: LaneGuide[];
 	coords: LatLng[];
 	totalDuration: number;
 	totalDistance: number;
@@ -37,6 +39,7 @@ function toRouteData(route: OsrmRouteResponse['routes'][number]): RouteData {
 		segmentDistances.push(...(leg.annotation?.distance ?? []));
 	}
 	return {
+		lanes: laneGuides(route),
 		coords: route.geometry.coordinates.map((c) => [c[1], c[0]]),
 		totalDuration: route.duration,
 		totalDistance: route.distance,

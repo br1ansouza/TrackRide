@@ -154,7 +154,7 @@ const roadPoiRequests = new Map<string, Promise<RoadPoi[] | null>>();
 const MAX_FUEL_PATH_POINTS = 80;
 
 async function loadRoadArea(area: string): Promise<RoadPoi[] | null> {
-	const key = `road-pois:${area}`;
+	const key = `road-pois:v2:${area}`;
 	const cached = await idbGet<{ savedAt: number; pois: RoadPoi[] }>('tiles', key).catch(
 		() => undefined
 	);

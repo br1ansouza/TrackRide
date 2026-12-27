@@ -1,9 +1,16 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { keepRideVisible } from '../services/rideScreen';
 	import type { Snippet } from 'svelte';
 	import { Square, Route, Clock, Gauge } from 'lucide-svelte';
 	import { safeTop, safeBottom } from '#lib/utils/safeArea.js';
 
+	onMount(keepRideVisible);
+
 	interface Props {
+		waiting: boolean;
+		remaining: number | null;
+		guide: { valid: boolean[]; distance: number } | null;
 		distanceKm: number;
 		elapsed: string;
 		speedKmh: number;
@@ -12,7 +19,17 @@
 		children?: Snippet;
 	}
 
-	let { distanceKm, elapsed, speedKmh, free = false, onStop, children }: Props = $props();
+	let {
+		waiting,
+		remaining,
+		guide,
+		distanceKm,
+		elapsed,
+		speedKmh,
+		free = false,
+		onStop,
+		children
+	}: Props = $props();
 
 	const SPEED_TAU = 0.25;
 
@@ -39,7 +56,7 @@
 	<div
 		class="flex flex-col items-center rounded-2xl bg-surface-900/90 px-5 py-3 shadow-lg backdrop-blur-sm"
 	>
-		<div class="flex items-center gap-4">
+		<div class="flex items-center gap-3">
 			<div class="flex flex-col items-center">
 				<span class="text-lg font-bold text-ink">{distanceKm}</span>
 				<span class="flex items-center gap-1 text-[10px] text-surface-400">
@@ -61,14 +78,47 @@
 				</span>
 			</div>
 		</div>
+		{#if remaining !== null}
+			<div class="mt-1 text-xs font-semibold text-ink">
+				Faltam {remaining < 1000
+					? Math.round(remaining) + ' m'
+					: (remaining / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'}
+			</div>
+		{/if}
 		{@render children?.()}
 	</div>
 </div>
 
 <div
 	class="pointer-events-none absolute inset-x-0 z-[700] flex justify-center"
-	style="bottom: {safeBottom};"
+	style="bottom: {safeBottom}; flex-direction:column; align-items:center; gap:10px;"
 >
+	{#if waiting}
+		<div
+			role="status"
+			class="max-w-[calc(100vw-116px)] text-center rounded-full bg-surface-900/95 px-4 py-2 text-xs font-semibold text-ink shadow"
+		>
+			O tempo começa quando você se mover
+		</div>
+	{:else if guide}
+		<div class="lanes" role="status">
+			<div class="flex min-w-0 gap-1" aria-hidden="true">
+				{#each guide.valid as valid}<span class:valid>{valid ? '✓' : '·'}</span>{/each}
+			</div>
+			<div>
+				<strong>
+					{guide.valid.filter(Boolean).length > 1
+						? 'Use as destacadas'
+						: guide.valid[0]
+							? 'Fique à esquerda'
+							: guide.valid.at(-1)
+								? 'Fique à direita'
+								: 'Use a destacada'}
+				</strong>
+				<div class="text-xs">em {Math.max(5, Math.round(guide.distance / 5) * 5)} m</div>
+			</div>
+		</div>
+	{/if}
 	<button
 		type="button"
 		onclick={onStop}
@@ -81,3 +131,32 @@
 		</span>
 	</button>
 </div>
+
+<style>
+	.lanes {
+		max-width: calc(100vw - 116px);
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		background: #111820;
+		color: white;
+		padding: 9px 14px;
+		border-radius: 16px;
+		font-size: 14px;
+		box-shadow: 0 3px 12px #0003;
+	}
+	.lanes span {
+		width: 24px;
+		min-width: 10px;
+		overflow: hidden;
+		text-align: center;
+		background: #384353;
+		color: #d2d9e4;
+		border-radius: 5px;
+		font: bold 24px/32px sans-serif;
+	}
+	.lanes .valid {
+		background: #80f0c2;
+		color: #0c2520;
+	}
+</style>

@@ -69,6 +69,8 @@ async function start(page: Page) {
 	await page.waitForFunction(() => (window as any).watchers.size >= 2);
 	await page.evaluate(() => {
 		const send = (window as any).send;
+		send(0, -27.59, 0);
+		send(420, -27.59, 0);
 		for (let i = 0; i <= 12; i++) send(5, -27.59 + i * 0.0005, 11);
 		for (let i = 0; i < 25; i++) send(60, -27.584, 0);
 	});
@@ -76,7 +78,7 @@ async function start(page: Page) {
 	return recorded;
 }
 
-test('idle free ride ends at arrival and shares an image privately', async ({ page }) => {
+test('free ride excludes warmup, ends at arrival and saves an image directly', async ({ page }) => {
 	const recorded = await start(page);
 	await page.evaluate(() => {
 		for (let i = 0; i < 5; i++) (window as any).send(60, -27.584, 0);
@@ -87,14 +89,17 @@ test('idle free ride ends at arrival and shares an image privately', async ({ pa
 	const ride = recorded[0];
 	expect(ride.public).toBeFalsy();
 	expect(ride.completed).toBe(true);
-	expect(ride.ride_stats.ended_at - ride.ride_stats.started_at).toBe(65000);
+	expect(ride.ride_stats.ended_at - ride.ride_stats.started_at).toBe(60000);
 	expect(ride.ride_stats.stopped_minutes).toBe(0);
 	expect(ride.ride_stats.stops).toEqual([]);
 	await page.getByRole('button', { name: 'Renomear' }).click();
 	await page.getByRole('textbox', { name: 'Nome da viagem' }).fill('Volta na ilha');
 	await page.getByText('Salvar nome', { exact: true }).click();
 	await expect(page.getByText('Volta na ilha')).toBeVisible();
-	await page.getByText('Compartilhar resumo').click();
+	const download = page.waitForEvent('download');
+	await page.getByText('Salvar imagem', { exact: true }).click();
+	expect((await download).suggestedFilename()).toBe('TrackRide.png');
+	await page.getByText('Personalizar imagem').click();
 	const preview = page.getByRole('img', { name: /Prévia/ });
 	const full = await preview.getAttribute('src');
 	expect(full).toMatch(/^data:image\/png/);

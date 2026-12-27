@@ -4,7 +4,7 @@ import type { CreateRouteParams } from './routes';
 import { buildRideSketch } from '#lib/utils/rideSketch.js';
 import { formatTime } from '#lib/utils/routeFormat.js';
 
-const native = registerPlugin<{ send(options: { image: string }): Promise<void> }>('RideImage');
+const native = registerPlugin<{ save(options: { image: string }): Promise<void> }>('RideImage');
 
 export function rideImage(
 	ride: CreateRouteParams,
@@ -126,21 +126,13 @@ export function rideImage(
 	return canvas.toDataURL('image/png');
 }
 
-export async function sendRideImage(image: string) {
+export async function saveRideImage(image: string) {
 	if (Capacitor.getPlatform() === 'android') {
-		await native.send({ image: image.split(',')[1] });
-		return;
-	}
-	const binary = atob(image.split(',')[1]);
-	const file = new File([Uint8Array.from(binary, (ch) => ch.charCodeAt(0))], 'TrackRide.png', {
-		type: 'image/png'
-	});
-	if (navigator.canShare?.({ files: [file] })) {
-		await navigator.share({ files: [file] });
+		await native.save({ image: image.split(',')[1] });
 		return;
 	}
 	const link = document.createElement('a');
-	link.download = file.name;
+	link.download = 'TrackRide.png';
 	link.href = image;
 	link.click();
 }

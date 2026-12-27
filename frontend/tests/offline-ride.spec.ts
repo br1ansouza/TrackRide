@@ -356,6 +356,7 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 		let id = 0;
 		state.Capacitor = {
 			PluginHeaders: [
+				{ name: 'RideScreen', methods: [{ name: 'keepAwake', rtype: 'promise' }] },
 				{
 					name: 'BackgroundGeolocation',
 					methods: [
@@ -376,13 +377,23 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 				state.feeds.set(key, { plugin, callback, options });
 				return key;
 			},
-			async nativePromise(plugin: string, method: string, options: { id: string }) {
+			async nativePromise(
+				plugin: string,
+				method: string,
+				options: { id: string; enabled?: boolean }
+			) {
+				if (plugin === 'RideScreen') {
+					state.awake = options.enabled;
+					return;
+				}
 				state.feeds.delete(options.id);
 			}
 		};
 	});
 	const { errors } = await prepareRide(page, true);
-	await page.waitForFunction(() => (window as any).feeds.size === 3);
+	await page.waitForFunction(
+		() => (window as any).feeds.size === 3 && (window as any).awake === true
+	);
 	await page.evaluate(() => {
 		const feeds = [...(window as any).feeds.values()];
 		const background = feeds.find((f) => f.plugin === 'BackgroundGeolocation');
@@ -395,6 +406,8 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 	});
 	await expect(page.getByText('0.1', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Encerrar rota', exact: true }).click();
-	await page.waitForFunction(() => (window as any).feeds.size === 1);
+	await page.waitForFunction(
+		() => (window as any).feeds.size === 1 && (window as any).awake === false
+	);
 	expect(errors).toEqual([]);
 });

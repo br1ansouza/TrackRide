@@ -18,6 +18,7 @@ export type RoadPoiKind = 'traffic_signals' | 'stop' | 'speed_camera' | 'traffic
 export interface RoadPoi {
 	kind: RoadPoiKind;
 	isBump?: boolean;
+	limitKmh?: number;
 	lat: number;
 	lon: number;
 }
@@ -81,6 +82,10 @@ export function shapeRoadPois(elements: OverpassElement[]): RoadPoi[] {
 	return elements
 		.map((element) => ({
 			kind: poiKind(element.tags),
+			...(element.tags?.highway === 'speed_camera' &&
+			/^[1-9]\d{0,2}(?:\s*km\/h)?$/i.test(element.tags.maxspeed ?? '')
+				? { limitKmh: parseInt(element.tags.maxspeed, 10) }
+				: {}),
 			...(['bump', 'hump', 'table', 'cushion'].includes(element.tags?.traffic_calming ?? '')
 				? { isBump: true }
 				: {}),

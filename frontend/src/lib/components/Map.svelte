@@ -287,7 +287,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': color('route-casing'),
-				'line-width': widthByZoom(6, 15, 24),
+				'line-width': widthByZoom(8, 16, 25),
 				'line-opacity': 0.85
 			}
 		});
@@ -313,7 +313,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': conditionsColor(appliedTheme, scope),
-				'line-width': widthByZoom(5, 11, 18),
+				'line-width': widthByZoom(3, 7, 12),
 				'line-opacity': ['get', 'opacity']
 			}
 		});

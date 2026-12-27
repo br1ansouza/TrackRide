@@ -349,7 +349,7 @@
 			);
 			if (routeData && tracking.active) {
 				weatherWatch.reset();
-				tracking.updatePlannedRoute(routeData.coords);
+				tracking.updatePlannedRoute(routeData.coords, routeData.lanes);
 			}
 		} finally {
 			rerouting = false;
@@ -367,6 +367,7 @@
 		route.lockSelectedRoute();
 		tracking.start({
 			plannedRoute: route.routeCoords,
+			lanes: route.lanes,
 			approachRoute: route.approachRoute?.coords,
 			routeOrigin: route.approachEntry ?? route.originCoords ?? undefined,
 			onReroute: handleReroute,
@@ -610,6 +611,9 @@
 
 				{#if tracking.active}
 					<TrackingOverlay
+						waiting={tracking.waiting && !tracking.gpsLost}
+						remaining={rerouting ? null : tracking.remaining}
+						guide={rerouting ? null : tracking.guide}
 						distanceKm={tracking.distanceKm}
 						elapsed={tracking.elapsedFormatted()}
 						speedKmh={tracking.speedKmh}
@@ -628,6 +632,7 @@
 					</TrackingOverlay>
 					{#if settings.rideAlerts}
 						<RideAlert
+							speedKmh={(tracking.roadPosition?.speedMs ?? 0) * 3.6}
 							road={roadAlert}
 							weather={weatherWatch.remaining(tracking.distanceKm)}
 							onDismiss={weatherWatch.dismiss}
