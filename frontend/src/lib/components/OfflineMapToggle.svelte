@@ -24,11 +24,6 @@
 			<HardDriveDownload size={18} class="shrink-0 text-surface-300" />
 			<div class="flex flex-col text-left">
 				<span class="text-sm text-ink">Baixar mapa automaticamente</span>
-				<span class="text-xs text-surface-400">
-					{settings.autoOfflineMaps
-						? 'Toda rota buscada salva o mapa no aparelho'
-						: 'Baixe manualmente pelo botão na rota'}
-				</span>
 			</div>
 		</div>
 		<div
@@ -44,4 +39,11 @@
 			></div>
 		</div>
 	</button>
+	<p class="text-xs leading-relaxed text-surface-400">
+		O traçado da rota já fica salvo para usar sem internet. Baixar o mapa também salva as ruas e os
+		arredores do percurso e consome dados e espaço no aparelho.
+		{settings.autoOfflineMaps
+			? 'O download começa ao traçar a rota.'
+			: 'Você pode baixar o mapa na tela da rota.'}
+	</p>
 </div>

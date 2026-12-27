@@ -6,7 +6,7 @@ let rideAlerts = $state(
 );
 
 let autoOfflineMaps = $state(
-	typeof localStorage !== 'undefined' && localStorage.getItem(AUTO_OFFLINE_MAPS_KEY) === '1'
+	typeof localStorage === 'undefined' || localStorage.getItem(AUTO_OFFLINE_MAPS_KEY) !== '0'
 );
 
 export function useSettings() {
