@@ -11,7 +11,11 @@ export interface OsrmRouteResponse {
 			steps?: {
 				distance: number;
 				duration: number;
-				intersections?: { location: [number, number]; lanes?: { valid: boolean }[] }[];
+				maneuver?: { modifier?: string; type: string; location: [number, number] };
+				intersections?: {
+					location: [number, number];
+					lanes?: { valid: boolean; indications?: string[] }[];
+				}[];
 			}[];
 		}[];
 		duration: number;

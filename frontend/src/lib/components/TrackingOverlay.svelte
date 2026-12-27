@@ -1,4 +1,6 @@
 <script lang="ts">
+	import LaneGuidance from './LaneGuidance.svelte';
+	import type { LaneAdvice } from '../utils/guidance';
 	import { onMount } from 'svelte';
 	import { keepRideVisible } from '../services/rideScreen';
 	import type { Snippet } from 'svelte';
@@ -10,7 +12,7 @@
 	interface Props {
 		waiting: boolean;
 		remaining: number | null;
-		guide: { valid: boolean[]; distance: number } | null;
+		guide: LaneAdvice | null;
 		distanceKm: number;
 		elapsed: string;
 		speedKmh: number;
@@ -101,23 +103,7 @@
 			O tempo começa quando você se mover
 		</div>
 	{:else if guide}
-		<div class="lanes" role="status">
-			<div class="flex min-w-0 gap-1" aria-hidden="true">
-				{#each guide.valid as valid}<span class:valid>{valid ? '✓' : '·'}</span>{/each}
-			</div>
-			<div>
-				<strong>
-					{guide.valid.filter(Boolean).length > 1
-						? 'Use as destacadas'
-						: guide.valid[0]
-							? 'Fique à esquerda'
-							: guide.valid.at(-1)
-								? 'Fique à direita'
-								: 'Use a destacada'}
-				</strong>
-				<div class="text-xs">em {Math.max(5, Math.round(guide.distance / 5) * 5)} m</div>
-			</div>
-		</div>
+		<LaneGuidance {guide} />
 	{/if}
 	<button
 		type="button"
@@ -131,32 +117,3 @@
 		</span>
 	</button>
 </div>
-
-<style>
-	.lanes {
-		max-width: calc(100vw - 116px);
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		background: #111820;
-		color: white;
-		padding: 9px 14px;
-		border-radius: 16px;
-		font-size: 14px;
-		box-shadow: 0 3px 12px #0003;
-	}
-	.lanes span {
-		width: 24px;
-		min-width: 10px;
-		overflow: hidden;
-		text-align: center;
-		background: #384353;
-		color: #d2d9e4;
-		border-radius: 5px;
-		font: bold 24px/32px sans-serif;
-	}
-	.lanes .valid {
-		background: #80f0c2;
-		color: #0c2520;
-	}
-</style>

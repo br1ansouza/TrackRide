@@ -382,8 +382,16 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 		{
 			distance: 280000,
 			duration: 12000,
+			maneuver: { location: coordinates[1], type: 'off ramp', modifier: 'slight right' },
 			intersections: [
-				{ location: coordinates[1], lanes: [{ valid: false }, { valid: false }, { valid: true }] }
+				{
+					location: coordinates[1],
+					lanes: [
+						{ valid: false, indications: ['straight'] },
+						{ valid: false, indications: ['straight'] },
+						{ valid: true, indications: ['straight', 'right'] }
+					]
+				}
 			]
 		}
 	];
@@ -403,13 +411,26 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 			},
 			[lat, kmh]
 		);
-	const right = page.getByText('Fique à direita');
+	const right = page.getByText('Saída à direita');
 	await fix(-27.04, 80);
 	await expect(page.getByText(/Faltam .* km/)).toBeVisible();
 	await expect(right).toBeHidden();
 	await fix(-27.042, 80);
 	await expect(right).toBeVisible();
 	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '0.22');
+	await expect(page.locator('.lane svg')).toHaveCount(3);
+	await expect(page.locator('.lane.active')).toHaveCount(1);
+	for (const [width, height] of [
+		[844, 390],
+		[640, 360],
+		[360, 800]
+	]) {
+		await page.setViewportSize({ width, height });
+		const board = await page.locator('.guidance').boundingBox();
+		const stop = await page.getByText('Encerrar rota').boundingBox();
+		expect(board!.x).toBeGreaterThanOrEqual(0);
+		expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+	}
 	await fix(-27.0421, 110);
 	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
 	await fix(-27.051, 90);

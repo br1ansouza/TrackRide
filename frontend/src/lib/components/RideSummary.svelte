@@ -526,4 +526,28 @@
 	button:disabled {
 		opacity: 0.5;
 	}
+	@media (orientation: landscape) and (max-height: 520px) {
+		.summary {
+			flex-direction: row;
+			align-items: stretch;
+		}
+		.scroll {
+			max-width: none;
+			padding-right: 16px;
+		}
+		footer {
+			width: 36%;
+			max-width: 330px;
+			align-self: center;
+			max-height: 100%;
+			overflow: auto;
+			padding-left: 14px;
+			padding-top: calc(14px + env(safe-area-inset-top));
+			border-top: 0;
+			border-left: 1px solid var(--color-surface-800);
+		}
+		.share-preview {
+			max-height: 60dvh;
+		}
+	}
 </style>

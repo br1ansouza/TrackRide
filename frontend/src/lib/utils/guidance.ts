@@ -4,8 +4,11 @@ import { haversineM } from './mapHelpers';
 
 export interface LaneGuide {
 	index: number;
-	valid: boolean[];
+	lanes: { valid: boolean; directions: string[] }[];
+	exit?: string;
 }
+
+export type LaneAdvice = Omit<LaneGuide, 'index'> & { distance: number };
 
 export function laneGuides(route: OsrmRouteResponse['routes'][number]): LaneGuide[] {
 	const guides: LaneGuide[] = [];
@@ -22,7 +25,30 @@ export function laneGuides(route: OsrmRouteResponse['routes'][number]): LaneGuid
 				if (i === points.length) continue;
 				cursor = i;
 				if (!lanes?.some((l) => l.valid) || lanes.every((l) => l.valid)) continue;
-				guides.push({ index: i, valid: lanes.map((l) => l.valid) });
+				const turn = step.maneuver;
+				const modifier =
+					turn && turn.location[0] === location[0] && turn.location[1] === location[1]
+						? turn.modifier
+						: undefined;
+				const exit =
+					turn?.type === 'off ramp' && modifier?.includes('right')
+						? 'Saída à direita'
+						: turn?.type === 'off ramp' && modifier?.includes('left')
+							? 'Saída à esquerda'
+							: undefined;
+				guides.push({
+					index: i,
+					exit,
+					lanes: lanes.map(({ valid, indications }) => ({
+						valid,
+						directions:
+							valid && modifier && (exit || indications?.includes(modifier))
+								? [modifier]
+								: indications?.length
+									? indications
+									: ['none']
+					}))
+				});
 			}
 		}
 	}

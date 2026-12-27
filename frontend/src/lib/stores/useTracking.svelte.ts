@@ -135,7 +135,7 @@ export function useTracking() {
 		);
 		if (!lane) return null;
 		const distance = remaining - meters[lane.index];
-		return distance <= 1000 ? { valid: lane.valid, distance } : null;
+		return distance <= 1000 ? { lanes: lane.lanes, exit: lane.exit, distance } : null;
 	});
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
 	let snapIndex = 0;
