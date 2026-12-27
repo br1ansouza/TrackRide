@@ -870,14 +870,45 @@
 	.hide-controls :global(.maplibregl-ctrl) {
 		display: none;
 	}
-	@media (orientation: landscape) and (min-width: 530px) {
-		.navigating :global(.maplibregl-ctrl-bottom-left) {
-			bottom: calc(100px + env(safe-area-inset-bottom));
-		}
+	.navigating :global(.maplibregl-ctrl-bottom-left) {
+		bottom: env(safe-area-inset-bottom);
 	}
-	@media (orientation: landscape) and (min-width: 530px) and (max-width: 710px) {
-		.navigating :global(.maplibregl-ctrl-bottom-left) {
-			bottom: env(safe-area-inset-bottom);
-		}
+	.navigating :global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+		margin: 0;
+		padding: 0;
+		width: 40px;
+		height: 28px;
+	}
+	.navigating
+		:global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)::after) {
+		display: none;
+	}
+	.navigating
+		:global(.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button) {
+		width: 100%;
+		height: 100%;
+		background: none;
+		filter: none;
+	}
+	.navigating
+		:global(
+			.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button::before
+		) {
+		content: 'Mapa ©';
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		font:
+			10px/16px system-ui,
+			sans-serif;
+		white-space: nowrap;
+		padding: 0 2px;
+		border-radius: 0 4px 0 0;
+		background: #ffffffc9;
+		color: #404040;
+	}
+	.navigating :global(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
+		margin: 0 0 80px;
+		max-width: calc(100vw - 80px);
 	}
 </style>

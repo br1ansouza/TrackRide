@@ -415,6 +415,13 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 		expect(notice!.y + notice!.height).toBeCloseTo(end!.y + end!.height);
 	}
 	const before = await stopButton.boundingBox();
+	const credits = page.getByLabel('Créditos do mapa');
+	const box = await credits.boundingBox();
+	expect(box!.y + box!.height).toBeCloseTo(390);
+	await credits.click();
+	await expect(page.getByText('OpenStreetMap')).toBeVisible();
+	await credits.click();
+	await expect(page.getByText('OpenStreetMap')).toBeHidden();
 	const fix = (lat: number, kmh: number) =>
 		page.evaluate(
 			(detail) => {
