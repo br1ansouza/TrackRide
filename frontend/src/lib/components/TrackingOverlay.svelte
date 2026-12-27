@@ -2,6 +2,8 @@
 	import LaneGuidance from './LaneGuidance.svelte';
 	import type { LaneAdvice } from '../utils/guidance';
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { cubicOut } from 'svelte/easing';
 	import { keepRideVisible } from '../services/rideScreen';
 	import type { Snippet } from 'svelte';
 	import { Square, Route, Clock, Gauge } from 'lucide-svelte';
@@ -11,7 +13,6 @@
 
 	interface Props {
 		waiting: boolean;
-		remaining: number | null;
 		guide: LaneAdvice | null;
 		distanceKm: number;
 		elapsed: string;
@@ -23,7 +24,6 @@
 
 	let {
 		waiting,
-		remaining,
 		guide,
 		distanceKm,
 		elapsed,
@@ -33,6 +33,15 @@
 		children
 	}: Props = $props();
 
+	function revealGuide(node: HTMLElement) {
+		const height = node.scrollHeight;
+		return {
+			duration: prefersReducedMotion.current ? 0 : 320,
+			easing: cubicOut,
+			css: (t: number) =>
+				`height: ${height * t}px; opacity: ${t}; transform: translateY(${(t - 1) * 8}px)`
+		};
+	}
 	const SPEED_TAU = 0.25;
 
 	let displaySpeed = $state(0);
@@ -56,8 +65,12 @@
 	style="top: {safeTop}; padding-left: calc(1rem + env(safe-area-inset-left));"
 >
 	<div
-		class="flex flex-col items-center rounded-2xl bg-surface-900/90 px-5 py-3 shadow-lg backdrop-blur-sm"
+		class:expanded={guide && !waiting}
+		class="instruments flex flex-col items-center rounded-2xl bg-surface-900/95 px-5 py-3 shadow-lg backdrop-blur-sm"
 	>
+		{#if guide && !waiting}
+			<div class="lane-reveal" transition:revealGuide><LaneGuidance {guide} /></div>
+		{/if}
 		<div class="flex items-center gap-3">
 			<div class="flex flex-col items-center">
 				<span class="text-lg font-bold text-ink">{distanceKm}</span>
@@ -80,30 +93,21 @@
 				</span>
 			</div>
 		</div>
-		{#if remaining !== null}
-			<div class="mt-1 text-xs font-semibold text-ink">
-				Faltam {remaining < 1000
-					? Math.round(remaining) + ' m'
-					: (remaining / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'}
-			</div>
-		{/if}
 		{@render children?.()}
 	</div>
 </div>
 
 <div
-	class="pointer-events-none absolute inset-x-0 z-[700] flex justify-center"
-	style="bottom: {safeBottom}; flex-direction:column; align-items:center; gap:10px;"
+	class="actions pointer-events-none absolute inset-x-0 z-[700] flex justify-center"
+	style="bottom: {safeBottom};"
 >
 	{#if waiting}
 		<div
 			role="status"
-			class="max-w-[calc(100vw-116px)] text-center rounded-full bg-surface-900/95 px-4 py-2 text-xs font-semibold text-ink shadow"
+			class="waiting max-w-[calc(100vw-116px)] text-center rounded-full bg-surface-900/95 px-4 py-2 text-xs font-semibold text-ink shadow"
 		>
 			O tempo começa quando você se mover
 		</div>
-	{:else if guide}
-		<LaneGuidance {guide} />
 	{/if}
 	<button
 		type="button"
@@ -117,3 +121,65 @@
 		</span>
 	</button>
 </div>
+
+<style>
+	.lane-reveal {
+		width: 100%;
+		overflow: hidden;
+		contain: inline-size;
+	}
+	.instruments {
+		min-width: min(204px, 100%);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.instruments {
+			transition:
+				min-width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+				padding-inline 320ms ease;
+		}
+	}
+	.expanded {
+		min-width: min(278px, 100%);
+		padding-inline: 16px;
+	}
+	.actions {
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+	}
+	@media (orientation: landscape) {
+		.actions {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		}
+		.actions button {
+			grid-column: 2;
+			grid-row: 1;
+			align-self: end;
+		}
+		.waiting {
+			grid-column: 1;
+			grid-row: 1;
+			justify-self: end;
+			margin-left: calc(40px + env(safe-area-inset-left));
+			text-wrap: balance;
+			min-height: 44px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 13px;
+			padding-inline: 12px;
+			line-height: 1.2;
+		}
+	}
+	@media (orientation: landscape) and (max-width: 650px) {
+		.expanded {
+			min-width: 238px;
+			padding-inline: 12px;
+		}
+		.waiting {
+			padding-inline: 10px;
+			font-size: 12px;
+		}
+	}
+</style>
