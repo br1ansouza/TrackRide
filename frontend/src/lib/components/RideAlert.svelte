@@ -6,11 +6,13 @@
 
 	let {
 		road,
+		hasGuide,
 		speedKmh,
 		weather,
 		onDismiss
 	}: {
 		speedKmh: number;
+		hasGuide: boolean;
 		road: RoadAhead | null;
 		weather: WeatherAhead | null;
 		onDismiss: () => void;
@@ -49,6 +51,7 @@
 {#if road || weather}
 	<div
 		class="notice"
+		class:hasGuide
 		class:danger
 		class:camera={kind === 'speed_camera'}
 		class:urgent
@@ -118,7 +121,7 @@
 	}
 	.camera .glow {
 		animation: none;
-		opacity: 0.22;
+		opacity: 0.48;
 		transition: opacity 0.25s;
 	}
 	.camera.urgent .glow {
@@ -194,13 +197,23 @@
 	}
 	.ride-badge {
 		position: absolute;
-		top: calc(124px + env(safe-area-inset-top));
+		top: calc(100px + env(safe-area-inset-top));
 		right: calc(16px + env(safe-area-inset-right));
 		background: #111820;
 		color: white;
 		border: 1.5px solid var(--tone);
 		border-radius: 16px;
 		box-shadow: 0 4px 14px #0006;
+	}
+	@media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+		.ride-badge {
+			transition: top 320ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+	}
+	@media (orientation: portrait), (max-width: 529px) {
+		.hasGuide .ride-badge {
+			top: calc(166px + env(safe-area-inset-top));
+		}
 	}
 	@media (orientation: landscape) and (min-width: 530px) {
 		.ride-badge {

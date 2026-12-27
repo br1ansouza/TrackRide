@@ -29,7 +29,7 @@
 					viewBox="0 0 32 44"
 					fill="none"
 					stroke="currentColor"
-					stroke-width="3.6"
+					stroke-width={lane.valid ? 4.6 : 2.6}
 					stroke-linecap="round"
 					stroke-linejoin="round"
 				>
@@ -41,9 +41,9 @@
 								<path d="M23 38V15a8 8 0 0 0-16 0v9m-5-6 5 6 6-6" />
 							{:else if direction.includes('right') || direction.includes('left')}
 								{#if direction.startsWith('slight')}
-									<path d="M16 38V26Q16 21 19 18L28 8M17 8H28V19" />
+									<path d="M10 38V27Q10 22 14 18L26 6M13 6H26V19" />
 								{:else}
-									<path d="M16 38V23Q16 15 24 15H29M22 8L29 15 22 22" />
+									<path d="M9 38V23Q9 15 17 15H27M19 7L27 15 19 23" />
 								{/if}
 							{:else}
 								<path d="M16 36V10" />
@@ -61,57 +61,55 @@
 	.guidance {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 14px;
-		background: #0e2035;
-		color: white;
-		padding: 9px 16px 9px 9px;
-		border-radius: 18px;
-		box-shadow: 0 4px 16px #03162736;
-		max-width: calc(100vw - 120px);
-		border: 1px solid #ffffff24;
+		padding: 0 0 10px;
+		margin: 0 0 8px;
+		width: 100%;
+		border-bottom: 1px solid var(--color-surface-600);
+		color: var(--color-ink);
 	}
 	.road {
 		display: flex;
-		align-items: stretch;
+		flex: 1;
 		min-width: 0;
-		background: #1b334c;
-		border-radius: 11px;
-		overflow: hidden;
+		justify-content: center;
 	}
 	.lane {
-		width: 34px;
-		min-width: 0;
 		display: grid;
 		place-items: center;
 		position: relative;
-		color: #90a7bd;
-		height: 54px;
+		flex: 1;
+		max-width: 42px;
+		min-width: 0;
+		height: 48px;
+		color: var(--color-surface-500);
 	}
-	.lane:not(.active) + .lane:not(.active)::before {
+	.lane + .lane::before {
 		content: '';
 		position: absolute;
 		left: 0;
-		top: 6px;
-		bottom: 6px;
-		border-left: 1px dashed #7490aa88;
+		top: 5px;
+		bottom: 5px;
+		border-left: 1px dashed var(--color-surface-600);
 	}
 	.lane.active {
-		background: #54e4c1;
-		color: #062b35;
+		color: var(--color-ride-route-300);
+		background: color-mix(in srgb, currentColor 11%, transparent);
 		border-radius: 9px;
 	}
 	svg {
-		width: 100%;
+		width: 85%;
 		max-width: 32px;
 	}
 	.copy {
-		flex: none;
 		display: grid;
-		gap: 3px;
+		gap: 2px;
 		line-height: 1.15;
 	}
 	strong {
-		font-size: 26px;
+		font-size: 25px;
+		font-weight: 800;
 		letter-spacing: -0.5px;
 		font-variant-numeric: tabular-nums;
 	}
@@ -119,31 +117,21 @@
 		font-size: 18px;
 	}
 	span {
-		font-size: 13px;
 		font-weight: 600;
-		color: #dceafa;
+		font-size: 14px;
 	}
-	@media (orientation: landscape) and (min-width: 530px) {
-		.guidance {
-			position: absolute;
-			left: calc(16px + env(safe-area-inset-left));
-			bottom: 0;
-			max-width: calc(50vw - 116px - env(safe-area-inset-left));
+	@media (prefers-reduced-motion: no-preference) {
+		.active path {
+			stroke-dasharray: 72;
+			animation: trace-turn 300ms 70ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
 		}
 	}
-	@media (orientation: landscape) and (max-width: 710px) and (min-width: 530px) {
-		.guidance {
-			bottom: 60px;
-			max-width: 245px;
+	@keyframes trace-turn {
+		from {
+			stroke-dashoffset: 72;
 		}
-	}
-	@media (max-width: 370px) {
-		.guidance {
-			gap: 9px;
-			padding: 7px 10px 7px 7px;
-		}
-		span {
-			font-size: 12px;
+		to {
+			stroke-dashoffset: 0;
 		}
 	}
 </style>

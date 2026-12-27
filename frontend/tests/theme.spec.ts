@@ -340,7 +340,7 @@ test('a nearby sign takes priority over rain until the rider passes it', async (
 	await expect(glow).toHaveCSS('animation-duration', '4s');
 	await sendGps(-27.005);
 	await expect(page.getByText('Radar', { exact: true })).toBeVisible();
-	await expect(glow).toHaveCSS('opacity', '0.22');
+	await expect(glow).toHaveCSS('opacity', '0.48');
 	await sendGps(-27.006);
 	await expect(page.getByText('Lombada', { exact: true })).toBeHidden();
 	await rain.click();
@@ -404,6 +404,17 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 	await planRoute(page);
 	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
 	await expect(page.getByText('O tempo começa quando você se mover')).toBeVisible();
+	const stopButton = page.getByRole('button', { name: 'Encerrar rota' });
+	for (const width of [640, 844]) {
+		await page.setViewportSize({ width, height: 390 });
+		const notice = await page.locator('.actions .waiting').boundingBox();
+		const end = await stopButton.boundingBox();
+		expect(notice!.x).toBeGreaterThanOrEqual(0);
+		expect(notice!.x + notice!.width).toBeLessThan(end!.x);
+		expect(end!.x + end!.width / 2).toBeCloseTo(width / 2, 1);
+		expect(notice!.y + notice!.height).toBeCloseTo(end!.y + end!.height);
+	}
+	const before = await stopButton.boundingBox();
 	const fix = (lat: number, kmh: number) =>
 		page.evaluate(
 			(detail) => {
@@ -413,21 +424,49 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 		);
 	const right = page.getByText('Saída à direita');
 	await fix(-27.04, 80);
+	await expect(page.locator('.waiting')).toHaveCount(0);
+	expect(await stopButton.boundingBox()).toEqual(before);
+	await page.evaluate(() => {
+		const events: string[] = [];
+		(window as any).guideAnimations = events;
+		document.addEventListener('animationstart', (e) => {
+			if (e.animationName.includes('trace-turn')) events.push(e.animationName);
+		});
+	});
 	await expect(page.getByText(/Faltam .* km/)).toBeVisible();
 	await expect(right).toBeHidden();
 	await fix(-27.042, 80);
 	await expect(right).toBeVisible();
-	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '0.22');
+	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '0.48');
 	await expect(page.locator('.lane svg')).toHaveCount(3);
 	await expect(page.locator('.lane.active')).toHaveCount(1);
+	await expect.poll(() => page.evaluate(() => (window as any).guideAnimations.length)).toBe(1);
+	await page.locator('.lane-reveal').evaluate(async (el) => {
+		await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+	});
+	expect(await stopButton.boundingBox()).toEqual(before);
 	for (const [width, height] of [
 		[844, 390],
 		[640, 360],
 		[360, 800]
 	]) {
 		await page.setViewportSize({ width, height });
+		await expect
+			.poll(async () => {
+				const label = await page.locator('.distance-label').boundingBox();
+				const rider = await page.locator('.map-rider-marker').boundingBox();
+				return !!(
+					label &&
+					rider &&
+					label.x > rider.x + rider.width / 2 &&
+					Math.abs(label.y + label.height / 2 - rider.y - rider.height / 2) < 4
+				);
+			})
+			.toBeTruthy();
 		const board = await page.locator('.guidance').boundingBox();
 		const stop = await page.getByText('Encerrar rota').boundingBox();
+		const badge = await page.locator('.ride-badge').boundingBox();
+		expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
 		const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
 		if (credit)
 			expect(
@@ -440,6 +479,7 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 	}
 	await fix(-27.0421, 110);
 	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
+	expect(await page.evaluate(() => (window as any).guideAnimations.length)).toBe(1);
 	await fix(-27.051, 90);
 	await expect(right).toBeHidden();
 	await expect(page.locator('.camera')).toHaveCount(0);

@@ -599,6 +599,7 @@
 					<Map
 						bind:this={route.mapRef}
 						recordControl={showRecordButton}
+						remaining={tracking.active && !rerouting ? tracking.remaining : null}
 						controlsVisible={!mobile.isMobile ||
 							(mobile.activeTab === 'map' && !historyOpen && !exploreOpen)}
 						theme={theme.mode}
@@ -612,7 +613,6 @@
 				{#if tracking.active}
 					<TrackingOverlay
 						waiting={tracking.waiting && !tracking.gpsLost}
-						remaining={rerouting ? null : tracking.remaining}
 						guide={rerouting ? null : tracking.guide}
 						distanceKm={tracking.distanceKm}
 						elapsed={tracking.elapsedFormatted()}
@@ -632,6 +632,7 @@
 					</TrackingOverlay>
 					{#if settings.rideAlerts}
 						<RideAlert
+							hasGuide={!!tracking.guide && !tracking.waiting && !rerouting}
 							speedKmh={(tracking.roadPosition?.speedMs ?? 0) * 3.6}
 							road={roadAlert}
 							weather={weatherWatch.remaining(tracking.distanceKm)}
