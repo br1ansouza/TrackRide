@@ -85,3 +85,29 @@ test('a failed or malformed check asks to try again and recovers on retry', asyn
 	await expect(page.getByRole('link', { name: /Baixar versão 0\.3\.6/ })).toBeVisible();
 	expect(errors).toEqual([]);
 });
+
+test('Android downloads through the native installer and never opens a browser', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const state = window as any;
+		state.androidBridge = {};
+		state.Capacitor = {
+			PluginHeaders: [{ name: 'AppUpdate', methods: [{ name: 'install', rtype: 'promise' }] }],
+			async nativePromise(plugin: string, method: string, options: unknown) {
+				if (plugin === 'AppUpdate') state.install = { method, options };
+			}
+		};
+	});
+	const sha256 = 'a'.repeat(64);
+	await openProfile(page, () => ({ json: { versionCode: 1002, versionName: '0.3.2', sha256 } }));
+	await checkButton(page).click();
+	await expect(page.getByRole('link', { name: /Baixar versão/ })).toHaveCount(0);
+	await page.getByRole('button', { name: /Baixar versão/ }).click();
+	await expect(page.getByText('Confirme a atualização no instalador do Android.')).toBeVisible();
+	expect(await page.evaluate(() => (window as any).install)).toEqual({
+		method: 'install',
+		options: { versionCode: 1002, sha256 }
+	});
+	expect(page.context().pages()).toHaveLength(1);
+});

@@ -96,8 +96,8 @@ export function useRouteSearch() {
 	let weatherFailed = $state(false);
 	let weatherRequestVersion = 0;
 	let routeRequestVersion = 0;
-	let tileRefreshPending = false;
-	let tileRefreshNotify = false;
+	let tileError = $state('');
+	let tileRequest: AbortController | undefined;
 	const weatherByOption = new WeakMap<
 		RouteData,
 		{ forecasts: RouteForecast[]; fetchedAt: number }
@@ -255,8 +255,6 @@ export function useRouteSearch() {
 			routeSaved = false;
 			weatherSavedAt = fetchedAt;
 			persistPack(routeData);
-			tilesDownloaded = false;
-			if (settings.autoOfflineMaps) downloadOfflineTiles(false);
 		} catch {
 			if (version !== weatherRequestVersion) return;
 			weatherFailed = true;
@@ -602,51 +600,44 @@ export function useRouteSearch() {
 		mapRef.drawApproachRoute([pos, entry]);
 	}
 
-	async function downloadOfflineTiles(notify: boolean = true) {
-		if (routeCoords.length < 2) return;
-		if (downloadingTiles) {
-			tileRefreshPending = true;
-			tileRefreshNotify ||= notify;
-			return;
-		}
+	$effect(() => {
+		const coords = routeCoords;
+		const automatic = settings.autoOfflineMaps;
+		tilesDownloaded = false;
+		tileError = '';
+		downloadingTiles = false;
+		if (automatic && coords.length >= 2 && navigator.onLine) void downloadOfflineTiles();
+		return () => tileRequest?.abort();
+	});
+
+	async function downloadOfflineTiles() {
+		const coords = routeCoords;
+		if (coords.length < 2) return;
+		tileRequest?.abort();
+		const request = (tileRequest = new AbortController());
 		downloadingTiles = true;
+		tileError = '';
 		tileProgress = 0;
 		try {
 			const { prefetchRouteTiles } = await import('#lib/services/offlineTiles.js');
-			const result = await prefetchRouteTiles(routeCoords, (done, total) => {
-				tileProgress = Math.round((done / total) * 100);
-			});
-			if (tileRefreshPending) {
-				tilesDownloaded = false;
-			} else if (result.failed > 0) {
-				toaster.warning({
-					title: 'Mapa offline incompleto',
-					description: `${result.failed} de ${result.total} blocos falharam. Tente novamente com conexão estável.`
-				});
-			} else {
-				tilesDownloaded = true;
-				if (notify) {
-					toaster.success({
-						title: 'Mapa offline pronto',
-						description: 'O mapa ao longo da rota foi salvo no aparelho.'
-					});
-				}
-			}
+			const result = await prefetchRouteTiles(
+				coords,
+				(done, total) => {
+					if (!request.signal.aborted) tileProgress = Math.round((done / total) * 100);
+				},
+				request.signal
+			);
+			if (request.signal.aborted) return;
+			tilesDownloaded = result.failed === 0;
+			if (result.failed)
+				tileError =
+					result.failed === result.total
+						? 'Não foi possível baixar o mapa.'
+						: 'Parte do mapa ficou indisponível.';
 		} catch {
-			if (notify) {
-				toaster.error({
-					title: 'Falha no download',
-					description: 'Não foi possível baixar o mapa da rota.'
-				});
-			}
+			if (!request.signal.aborted) tileError = 'Não foi possível baixar o mapa.';
 		} finally {
-			downloadingTiles = false;
-			if (tileRefreshPending) {
-				const notifyRefresh = tileRefreshNotify;
-				tileRefreshPending = false;
-				tileRefreshNotify = false;
-				void downloadOfflineTiles(notifyRefresh);
-			}
+			if (!request.signal.aborted) downloadingTiles = false;
 		}
 	}
 
@@ -799,6 +790,9 @@ export function useRouteSearch() {
 		},
 		get downloadingTiles() {
 			return downloadingTiles;
+		},
+		get tileError() {
+			return tileError;
 		},
 		get tileProgress() {
 			return tileProgress;

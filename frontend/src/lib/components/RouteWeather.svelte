@@ -53,6 +53,7 @@
 		onDownloadTiles?: () => void;
 		downloadingTiles?: boolean;
 		tileProgress?: number;
+		tileError?: string;
 		tilesDownloaded?: boolean;
 		departureAt?: number | null;
 		departureOptions?: DepartureOption[];
@@ -82,6 +83,7 @@
 		onDownloadTiles,
 		downloadingTiles = false,
 		tileProgress = 0,
+		tileError = '',
 		tilesDownloaded = false,
 		departureAt = null,
 		departureOptions = [],
@@ -470,6 +472,9 @@
 				</div>
 			</button>
 		{/if}
+		{#if tileError && !onDownloadTiles}<p role="status" class="mt-2 text-xs text-surface-400">
+				{tileError} Alguns detalhes podem faltar sem sinal.
+			</p>{/if}
 		{#if onDownloadTiles}
 			<button
 				type="button"
@@ -501,12 +506,14 @@
 							? `Baixando mapa… ${tileProgress}%`
 							: tilesDownloaded
 								? 'Mapa offline salvo'
-								: 'Baixar mapa offline'}
+								: tileError
+									? 'Tentar baixar mapa novamente'
+									: 'Baixar mapa offline'}
 					</span>
 					<span class="text-xs text-surface-400">
 						{tilesDownloaded
 							? 'Disponível pra usar sem sinal'
-							: 'Mapa ao longo da rota pra usar sem sinal'}
+							: tileError || 'Ruas e arredores do percurso para usar sem sinal'}
 					</span>
 				</div>
 			</button>

@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import { parseRelease, type AppRelease } from '#lib/config/appUpdate.js';
 import { installedBuild, isStandaloneBuild, proxyBaseUrl } from '#lib/utils/platform.js';
 
@@ -23,3 +24,7 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
 		return { status: 'unavailable' };
 	}
 }
+
+export const updater = registerPlugin<{
+	install(options: { versionCode: number; sha256: string }): Promise<void>;
+}>('AppUpdate');
