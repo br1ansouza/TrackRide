@@ -6,9 +6,13 @@
 
 	let {
 		road,
+		hasGuide,
+		speedKmh,
 		weather,
 		onDismiss
 	}: {
+		speedKmh: number;
+		hasGuide: boolean;
 		road: RoadAhead | null;
 		weather: WeatherAhead | null;
 		onDismiss: () => void;
@@ -25,10 +29,12 @@
 	const danger = $derived(
 		road ? kind === 'stop' || kind === 'speed_camera' : weather?.severity === 'danger'
 	);
+	const limit = $derived(kind === 'speed_camera' ? road?.poi.limitKmh : undefined);
+	const urgent = $derived(limit !== undefined && speedKmh >= limit);
 	const title = $derived.by(() => {
 		switch (kind) {
 			case 'speed_camera':
-				return 'Radar';
+				return limit ? 'Radar · ' + limit + ' km/h' : 'Radar';
 			case 'stop':
 				return 'Pare';
 			case 'traffic_calming':
@@ -45,7 +51,10 @@
 {#if road || weather}
 	<div
 		class="notice"
+		class:hasGuide
 		class:danger
+		class:camera={kind === 'speed_camera'}
+		class:urgent
 		class:rain={kind === 'rain'}
 		class:stop={kind === 'stop'}
 		class:brief={kind === 'stop' || kind === 'traffic_calming'}
@@ -109,6 +118,16 @@
 		inset: 0;
 		z-index: 710;
 		pointer-events: none;
+	}
+	.camera .glow {
+		animation: none;
+		opacity: 0.48;
+		transition: opacity 0.25s;
+	}
+	.camera.urgent .glow {
+		opacity: 1;
+		border-width: 4px;
+		box-shadow: inset 0 0 30px 4px #ff3026;
 	}
 	.brief {
 		--duration: 4s;
@@ -185,6 +204,16 @@
 		border: 1.5px solid var(--tone);
 		border-radius: 16px;
 		box-shadow: 0 4px 14px #0006;
+	}
+	@media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+		.ride-badge {
+			transition: top 320ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+	}
+	@media (orientation: portrait), (max-width: 529px) {
+		.hasGuide .ride-badge {
+			top: calc(166px + env(safe-area-inset-top));
+		}
 	}
 	@media (orientation: landscape) and (min-width: 530px) {
 		.ride-badge {

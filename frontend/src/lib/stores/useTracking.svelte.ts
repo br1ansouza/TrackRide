@@ -1,3 +1,4 @@
+import { distancesToEnd, type LaneGuide } from '../utils/guidance';
 import { rideStatus } from './rideStatus.svelte';
 import type { LatLng } from '#lib/services/routing.js';
 import { RideStatsRecorder, type RideCheckpoint } from '#lib/services/rideStats.js';
@@ -45,6 +46,7 @@ export interface FreeRideOptions {
 }
 
 export interface TrackingOptions {
+	lanes?: LaneGuide[];
 	plannedRoute: LatLng[];
 	approachRoute?: LatLng[];
 	routeOrigin?: LatLng;
@@ -109,7 +111,32 @@ export function useTracking() {
 		updateIdle();
 	}
 	let targetSpeedMs = 0;
-	let plannedRoute: LatLng[] = [];
+	let plannedRoute = $state.raw<LatLng[]>([]);
+	let lanes = $state.raw<LaneGuide[]>([]);
+	const meters = $derived(distancesToEnd(plannedRoute));
+	const remaining = $derived.by(() => {
+		if (!plannedRoute.length || offRoute || gpsLost) return null;
+		if (inApproach && currentPosition && approachRoute.length > 1) {
+			const snap = snapToPath(approachRoute, currentPosition);
+			return (
+				meters[0] +
+				approachMeters[snap.index + 1] +
+				haversineM(snap.point, approachRoute[snap.index + 1])
+			);
+		}
+		if (!roadPosition) return navigation?.timestamp ? null : meters[0];
+		const next = roadPosition.index + 1;
+		return meters[next] + haversineM(roadPosition.point, plannedRoute[next]);
+	});
+	const guide = $derived.by(() => {
+		if (!roadPosition || remaining === null || inApproach) return null;
+		const lane = lanes.find(
+			(l) => l.index > roadPosition!.index && remaining! - meters[l.index] > 2
+		);
+		if (!lane) return null;
+		const distance = remaining - meters[lane.index];
+		return distance <= 1000 ? { lanes: lane.lanes, exit: lane.exit, distance } : null;
+	});
 	let onReroute: ((pos: LatLng, bearingDeg: number | null) => void) | null = null;
 	let snapIndex = 0;
 	let roadPosition = $state.raw<RoadPosition | null>(null);
@@ -117,7 +144,8 @@ export function useTracking() {
 	let displayPath: LatLng[] = [];
 	let displayIndex: number | null = null;
 	let navigation = $state.raw<NavigationFix | null>(null);
-	let approachRoute: LatLng[] = [];
+	let approachRoute = $state.raw<LatLng[]>([]);
+	const approachMeters = $derived(distancesToEnd(approachRoute));
 	let offRouteSince = 0;
 	let offRouteFixes = 0;
 	let offRouteAnchor: LatLng | null = null;
@@ -281,7 +309,10 @@ export function useTracking() {
 	function addPoint(fix: GeoFix) {
 		if (!rideStatus.active || (navigation && fix.timestamp < navigation.timestamp)) return;
 		roadPosition = null;
-		if (fix.accuracyM !== null && fix.accuracyM > ACCURACY_REJECT_M) {
+		if (
+			fix.accuracyM !== null &&
+			fix.accuracyM > (startTime ? ACCURACY_REJECT_M : ACCURACY_DISTANCE_M)
+		) {
 			currentPosition = fix.coords;
 			snappedPosition = snapForDisplay(fix);
 			updateNavigation(fix, false);
@@ -305,6 +336,18 @@ export function useTracking() {
 			speedMs = 0;
 		}
 
+		if (!startTime) {
+			const accuracy = fix.accuracyM ?? 10;
+			const displacement = trackedPath.length ? haversineM(trackedPath[0], fix.coords) : 0;
+			const moving =
+				fix.speedMs !== null && fix.speedMs >= 0
+					? fix.speedMs >= 1.5
+					: displacement >= Math.max(12, accuracy * 1.5) && targetSpeedMs >= 1;
+			if (moving) {
+				startTime = Date.now();
+				statsRecorder = new RideStatsRecorder(startTime);
+			} else targetSpeedMs = 0;
+		}
 		const last = trackedPath[trackedPath.length - 1];
 		let moved = !last;
 		if (!last) {
@@ -361,8 +404,9 @@ export function useTracking() {
 		lastFix = null;
 		lastFixAt = Date.now();
 		const draft = session?.draft;
-		startTime = draft?.stats.startedAt ?? Date.now();
-		statsRecorder = new RideStatsRecorder(startTime, draft?.stats);
+		startTime = draft?.stats.startedAt ?? 0;
+		statsRecorder = draft ? new RideStatsRecorder(startTime, draft.stats) : null;
+		lanes = options?.lanes ?? [];
 		if (draft) {
 			distanceM = draft.distanceM;
 			trackedPath = [...draft.path];
@@ -392,7 +436,7 @@ export function useTracking() {
 		}
 
 		timerInterval = setInterval(() => {
-			elapsed = Math.floor((Date.now() - startTime) / 1000);
+			if (startTime) elapsed = Math.floor((Date.now() - startTime) / 1000);
 			gpsLost = Date.now() - lastFixAt > 15000;
 			updateIdle();
 		}, 1000);
@@ -406,7 +450,8 @@ export function useTracking() {
 		});
 	}
 
-	function updatePlannedRoute(route: LatLng[]) {
+	function updatePlannedRoute(route: LatLng[], guides: LaneGuide[] = []) {
+		lanes = guides;
 		roadPosition = null;
 		plannedRoute = route;
 		offRoute = false;
@@ -428,7 +473,7 @@ export function useTracking() {
 			lastPosition: lastFix?.coords ?? null,
 			positionFresh: lastFix !== null && Date.now() - lastFixAt < 15000,
 			distanceKm: Math.round(distanceM / 100) / 10,
-			durationMinutes: Math.round((endedAt - startTime) / 60000),
+			durationMinutes: !startTime ? 0 : Math.round((endedAt - startTime) / 60000),
 			stats: statsRecorder?.finish(endedAt, distanceM) ?? null
 		};
 		statsRecorder = null;
@@ -465,6 +510,15 @@ export function useTracking() {
 	let speedKmh = $derived(speedMs * 3.6);
 
 	return {
+		get waiting() {
+			return !startTime;
+		},
+		get remaining() {
+			return remaining;
+		},
+		get guide() {
+			return guide;
+		},
 		get active() {
 			return rideStatus.active;
 		},

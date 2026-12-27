@@ -8,8 +8,8 @@ export type ConditionKind = 'danger' | 'alert' | 'night';
 const CONDITIONS_LAYER_ID = 'conditions-line';
 
 const LINE_TOKENS: Record<string, ThemeTokens> = {
-	'route-casing': { dark: '--color-surface-950', light: '--color-ride-route-900' },
-	'route-line': { dark: '--color-ride-route-300', light: '--color-ride-route-500' },
+	'route-casing': { dark: '--color-surface-950', light: '--color-primary-900' },
+	'route-line': { dark: '--color-ride-route-300', light: '--color-primary-700' },
 	'approach-line': { dark: '--color-ride-location-300', light: '--color-ride-location-500' },
 	'tracked-line': { dark: '--color-ride-safe-500', light: '--color-ride-safe-700' },
 	'route-alternatives-casing': { dark: '--color-surface-950', light: '--color-ride-route-900' },

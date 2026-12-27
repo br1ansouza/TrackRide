@@ -41,18 +41,21 @@
 	let {
 		controlsVisible = true,
 		recordControl = false,
+		remaining = null,
 		theme = 'dark',
 		onAlternativeSelect,
 		onRoadPois
 	}: {
 		controlsVisible?: boolean;
 		recordControl?: boolean;
+		remaining?: number | null;
 		theme?: ThemeMode;
 		onRoadPois?: (pois: RoadPoi[]) => void;
 		onAlternativeSelect?: (routeIndex: number) => void;
 	} = $props();
 
 	let mapContainer: HTMLDivElement;
+	let distanceLabel: HTMLDivElement;
 	let map = $state<maplibregl.Map | null>(null);
 	let resolveReady: () => void;
 	const mapReady = new Promise<void>((resolve) => {
@@ -287,7 +290,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': color('route-casing'),
-				'line-width': widthByZoom(6, 15, 24),
+				'line-width': widthByZoom(8, 16, 25),
 				'line-opacity': 0.85
 			}
 		});
@@ -313,7 +316,7 @@
 			layout: LINE_LAYOUT,
 			paint: {
 				'line-color': conditionsColor(appliedTheme, scope),
-				'line-width': widthByZoom(5, 11, 18),
+				'line-width': widthByZoom(3, 7, 12),
 				'line-opacity': ['get', 'opacity']
 			}
 		});
@@ -616,7 +619,13 @@
 	// Keep only the live end of the line in screen space. Upload completed
 	// sections to MapLibre in batches instead of re-tiling the trip every frame.
 	function renderTrail() {
-		if (!map || !motion || !trailPath.length) return;
+		if (!map || !motion) return;
+		// Use the animated rider coordinates but keep the label upright as the map turns.
+		if (remaining !== null && distanceLabel) {
+			const { x, y } = map.project(toLngLat(motion.frame.position));
+			distanceLabel.style.transform = `translate3d(${x + 23}px,${y}px,0) translateY(-50%)`;
+		}
+		if (!trailPath.length) return;
 		const { passed, position } = motion.frame;
 		if (passed - trailStart > TRAIL_BATCH && trackedSourceAdded) {
 			const coordinates = toLineCoords(trailPath.slice(trailStart, passed));
@@ -654,6 +663,7 @@
 		trailStart = 0;
 		trailPath = [];
 		trail?.removeAttribute('points');
+		distanceLabel?.style.removeProperty('transform');
 	}
 
 	function collapseCredits() {
@@ -773,10 +783,11 @@
 	}
 </script>
 
-<div class="relative h-full w-full">
+<div class="relative h-full w-full overflow-clip">
 	<div
 		bind:this={mapContainer}
 		class="theme-fixed-dark h-full w-full rounded-lg"
+		class:navigating
 		class:hide-controls={!controlsVisible}
 		class:record-visible={recordControl}
 		style="min-height: 100%;"
@@ -792,6 +803,13 @@
 			opacity="0.95"
 		/>
 	</svg>
+	<div class="distance-label" bind:this={distanceLabel} hidden={!navigating || remaining === null}>
+		{#if remaining !== null}
+			Faltam {remaining < 1000
+				? Math.round(remaining) + ' m'
+				: (remaining / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'}
+		{/if}
+	</div>
 	{#if gpsLoading && !navigating}
 		<div
 			class="pointer-events-none absolute inset-x-0 z-[600] flex justify-center"
@@ -810,6 +828,25 @@
 </div>
 
 <style>
+	.distance-label {
+		position: absolute;
+		top: 0;
+		left: 0;
+		z-index: 3;
+		transform: translateX(-110%);
+		background: color-mix(in srgb, var(--color-surface-900) 96%, transparent);
+		color: var(--color-ink);
+		box-shadow: 0 1px 5px #0003;
+		padding: 5px 10px;
+		border-radius: 999px;
+		white-space: nowrap;
+		font-size: 13px;
+		line-height: 1.2;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		pointer-events: none;
+	}
+
 	.theme-fixed-dark :global(.maplibregl-ctrl-bottom-left) {
 		bottom: calc(58px + env(safe-area-inset-bottom));
 		left: env(safe-area-inset-left);
@@ -832,5 +869,46 @@
 	.hide-controls :global(.maplibregl-ctrl-attrib),
 	.hide-controls :global(.maplibregl-ctrl) {
 		display: none;
+	}
+	.navigating :global(.maplibregl-ctrl-bottom-left) {
+		bottom: env(safe-area-inset-bottom);
+	}
+	.navigating :global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+		margin: 0;
+		padding: 0;
+		width: 40px;
+		height: 28px;
+	}
+	.navigating
+		:global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)::after) {
+		display: none;
+	}
+	.navigating
+		:global(.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button) {
+		width: 100%;
+		height: 100%;
+		background: none;
+		filter: none;
+	}
+	.navigating
+		:global(
+			.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button::before
+		) {
+		content: 'Mapa ©';
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		font:
+			10px/16px system-ui,
+			sans-serif;
+		white-space: nowrap;
+		padding: 0 2px;
+		border-radius: 0 4px 0 0;
+		background: #ffffffc9;
+		color: #404040;
+	}
+	.navigating :global(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
+		margin: 0 0 80px;
+		max-width: calc(100vw - 80px);
 	}
 </style>

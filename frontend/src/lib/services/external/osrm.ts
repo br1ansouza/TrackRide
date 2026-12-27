@@ -8,7 +8,15 @@ export interface OsrmRouteResponse {
 		geometry: { coordinates: [number, number][] };
 		legs: {
 			annotation?: { duration?: number[]; distance?: number[] };
-			steps?: { distance: number; duration: number }[];
+			steps?: {
+				distance: number;
+				duration: number;
+				maneuver?: { modifier?: string; type: string; location: [number, number] };
+				intersections?: {
+					location: [number, number];
+					lanes?: { valid: boolean; indications?: string[] }[];
+				}[];
+			}[];
 		}[];
 		duration: number;
 		distance: number;
@@ -23,8 +31,8 @@ export interface OsrmTableResponse {
 export const OSRM_MAX_ALTERNATIVES = 3;
 
 export function routeUrl(coords: string, bearings?: string, alternatives = false): string {
-	const base = `${OSRM_ROUTE_URL}/${coords}?overview=full&geometries=geojson&annotations=duration,distance`;
-	const url = alternatives ? `${base}&alternatives=${OSRM_MAX_ALTERNATIVES}&steps=true` : base;
+	const base = `${OSRM_ROUTE_URL}/${coords}?overview=full&geometries=geojson&annotations=duration,distance&steps=true`;
+	const url = alternatives ? `${base}&alternatives=${OSRM_MAX_ALTERNATIVES}` : base;
 	return bearings ? `${url}&bearings=${bearings}` : url;
 }
 

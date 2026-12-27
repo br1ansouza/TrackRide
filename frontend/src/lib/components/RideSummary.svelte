@@ -3,10 +3,19 @@
 	import { fly } from 'svelte/transition';
 	import { Tween, prefersReducedMotion } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import { CirclePause, CloudSun, Flag, Route, Timer, Pencil, Share2, Ticket } from 'lucide-svelte';
+	import {
+		CirclePause,
+		CloudSun,
+		Flag,
+		Route,
+		Timer,
+		Pencil,
+		Download,
+		Ticket
+	} from 'lucide-svelte';
 	import { tollPassages } from '#lib/services/rideTolls.js';
 	import { renameRide } from '#lib/services/syncQueue.js';
-	import { rideImage, sendRideImage } from '#lib/services/shareRide.js';
+	import { rideImage, saveRideImage } from '#lib/services/shareRide.js';
 	import RideReplay from '#lib/components/RideReplay.svelte';
 	import SpeedGauge from '#lib/components/SpeedGauge.svelte';
 	import type { CreateRouteParams } from '#lib/services/routes.js';
@@ -38,6 +47,7 @@
 	let customTitle = $state('');
 	let busy = $state(false);
 	let error = $state('');
+	let savedImage = $state(false);
 	let showTrack = $state(true);
 	let showMax = $state(true);
 	let edited = $state('');
@@ -45,7 +55,7 @@
 	const canClose = $derived(!busy && status !== 'failed' && status !== 'saving');
 	const tolls = $derived(ride.path_coords?.length ? tollPassages(ride.path_coords) : null);
 	const image = $derived(
-		mode === 'share' && stats
+		stats && (mode === 'share' || busy)
 			? rideImage(ride, stats, title, tolls?.length ?? null, showTrack, showMax)
 			: ''
 	);
@@ -72,14 +82,16 @@
 		}
 	}
 
-	async function share() {
+	async function saveImage() {
+		savedImage = false;
 		busy = true;
 		error = '';
 		try {
-			await sendRideImage(image);
-		} catch (e) {
-			if (!(e instanceof DOMException && e.name === 'AbortError'))
-				error = 'Não foi possível compartilhar a imagem.';
+			await saveRideImage(image);
+			savedImage = true;
+			cancel();
+		} catch {
+			error = 'Não foi possível salvar a imagem.';
 		} finally {
 			busy = false;
 		}
@@ -181,14 +193,14 @@
 		</header>
 
 		{#if mode === 'share'}
-			<img class="share-preview" src={image} alt="Prévia do resumo que será compartilhado" />
+			<img class="share-preview" src={image} alt="Prévia do resumo para salvar" />
 			<div class="options">
 				{#if ride.path_coords?.length}<label>
 						<input type="checkbox" bind:checked={showTrack} /> Título e traçado
 					</label>{/if}
 				<label><input type="checkbox" bind:checked={showMax} /> Velocidade máxima</label>
 			</div>
-			<p class="muted">Só a imagem será compartilhada. Sua viagem continua privada.</p>
+			<p class="muted">A imagem fica no seu aparelho.</p>
 		{:else if mode === 'edit'}
 			<form onsubmit={saveTitle}>
 				<label for="ride-name">Nome da viagem</label>
@@ -283,8 +295,8 @@
 	<footer>
 		{#if mode !== 'view'}
 			{#if error}<p role="alert">{error}</p>{/if}
-			{#if mode === 'share'}<button disabled={busy} onclick={share}>
-					Compartilhar imagem
+			{#if mode === 'share'}<button disabled={busy} onclick={saveImage}>
+					Salvar imagem
 				</button>{/if}
 			<button class="secondary" disabled={busy} onclick={cancel}>Voltar ao resumo</button>
 		{:else}
@@ -298,8 +310,12 @@
 				{/if}
 			</p>
 			{#if stats && canClose}
-				<button class="secondary share" onclick={() => (mode = 'share')}>
-					<Share2 size={16} />Compartilhar resumo
+				{#if error}<p role="alert">{error}</p>{/if}
+				<button class="secondary share" disabled={busy} onclick={saveImage}>
+					<Download size={16} />{savedImage ? 'Imagem salva no aparelho' : 'Salvar imagem'}
+				</button>
+				<button class="customize" disabled={busy} onclick={() => (mode = 'share')}>
+					Personalizar imagem
 				</button>
 			{/if}
 			{#if status === 'failed'}<button onclick={onRetry}>Tentar salvar novamente</button>
@@ -345,6 +361,13 @@
 		padding: 14px;
 		min-width: 0;
 		width: 100%;
+	}
+	button.customize {
+		background: transparent;
+		color: inherit;
+		font-size: 12px;
+		min-height: 30px;
+		padding: 2px;
 	}
 	button.share {
 		margin-bottom: 8px;
@@ -502,5 +525,29 @@
 	}
 	button:disabled {
 		opacity: 0.5;
+	}
+	@media (orientation: landscape) and (max-height: 520px) {
+		.summary {
+			flex-direction: row;
+			align-items: stretch;
+		}
+		.scroll {
+			max-width: none;
+			padding-right: 16px;
+		}
+		footer {
+			width: 36%;
+			max-width: 330px;
+			align-self: center;
+			max-height: 100%;
+			overflow: auto;
+			padding-left: 14px;
+			padding-top: calc(14px + env(safe-area-inset-top));
+			border-top: 0;
+			border-left: 1px solid var(--color-surface-800);
+		}
+		.share-preview {
+			max-height: 60dvh;
+		}
 	}
 </style>

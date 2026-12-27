@@ -276,7 +276,7 @@ test('one switch disables ride alerts across reloads', async ({ page }) => {
 		return request.fulfill({ json: forecast });
 	});
 	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
-	await expect(page.getByText('00:01', { exact: true })).toBeVisible();
+	await expect(page.getByText('00:00', { exact: true })).toBeVisible();
 	await expect(page.locator('.glow')).toHaveCount(0);
 	expect(requests).toBe(0);
 	expect(errors).toEqual([]);
@@ -340,7 +340,7 @@ test('a nearby sign takes priority over rain until the rider passes it', async (
 	await expect(glow).toHaveCSS('animation-duration', '4s');
 	await sendGps(-27.005);
 	await expect(page.getByText('Radar', { exact: true })).toBeVisible();
-	await expect(glow).toHaveCSS('animation-duration', '7s');
+	await expect(glow).toHaveCSS('opacity', '0.48');
 	await sendGps(-27.006);
 	await expect(page.getByText('Lombada', { exact: true })).toBeHidden();
 	await rain.click();
@@ -359,4 +359,135 @@ test('map credits start compact and can be opened and closed', async ({ page }) 
 	await expect(credit).toBeVisible();
 	await button.click();
 	await expect(credit).toBeHidden();
+});
+
+test('lane selection within 1 km and live camera threshold', async ({ page }) => {
+	await page.addInitScript(() => {
+		const callbacks = new Set<PositionCallback>();
+		navigator.geolocation.watchPosition = (cb) => {
+			callbacks.add(cb);
+			return callbacks.size;
+		};
+		window.addEventListener('ride-fix', (event) => {
+			const [latitude, kmh] = (event as CustomEvent<number[]>).detail;
+			for (const cb of callbacks)
+				cb({
+					timestamp: Date.now(),
+					coords: { latitude, longitude: -48.5, accuracy: 5, speed: kmh / 3.6, heading: 180 }
+				} as GeolocationPosition);
+		});
+	});
+	await openApp(page);
+	const steps = [
+		{
+			distance: 280000,
+			duration: 12000,
+			maneuver: { location: coordinates[1], type: 'off ramp', modifier: 'slight right' },
+			intersections: [
+				{
+					location: coordinates[1],
+					lanes: [
+						{ valid: false, indications: ['straight'] },
+						{ valid: false, indications: ['straight'] },
+						{ valid: true, indications: ['straight', 'right'] }
+					]
+				}
+			]
+		}
+	];
+	await page.route('**/api/route?**', (r) =>
+		r.fulfill({ json: { code: 'Ok', routes: [{ ...route, legs: [{ ...route.legs[0], steps }] }] } })
+	);
+	await page.route('**/api/road-pois**', (r) =>
+		r.fulfill({ json: [{ kind: 'speed_camera', lat: -27.043, lon: -48.5, limitKmh: 110 }] })
+	);
+	await planRoute(page);
+	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
+	await expect(page.getByText('O tempo começa quando você se mover')).toBeVisible();
+	const stopButton = page.getByRole('button', { name: 'Encerrar rota' });
+	for (const width of [640, 844]) {
+		await page.setViewportSize({ width, height: 390 });
+		const notice = await page.locator('.actions .waiting').boundingBox();
+		const end = await stopButton.boundingBox();
+		expect(notice!.x).toBeGreaterThanOrEqual(0);
+		expect(notice!.x + notice!.width).toBeLessThan(end!.x);
+		expect(end!.x + end!.width / 2).toBeCloseTo(width / 2, 1);
+		expect(notice!.y + notice!.height).toBeCloseTo(end!.y + end!.height);
+	}
+	const before = await stopButton.boundingBox();
+	const credits = page.getByLabel('Créditos do mapa');
+	const box = await credits.boundingBox();
+	expect(box!.y + box!.height).toBeCloseTo(390);
+	await credits.click();
+	await expect(page.getByText('OpenStreetMap')).toBeVisible();
+	await credits.click();
+	await expect(page.getByText('OpenStreetMap')).toBeHidden();
+	const fix = (lat: number, kmh: number) =>
+		page.evaluate(
+			(detail) => {
+				window.dispatchEvent(new CustomEvent('ride-fix', { detail }));
+			},
+			[lat, kmh]
+		);
+	const right = page.getByText('Saída à direita');
+	await fix(-27.04, 80);
+	await expect(page.locator('.waiting')).toHaveCount(0);
+	expect(await stopButton.boundingBox()).toEqual(before);
+	await page.evaluate(() => {
+		const events: string[] = [];
+		(window as any).guideAnimations = events;
+		document.addEventListener('animationstart', (e) => {
+			if (e.animationName.includes('trace-turn')) events.push(e.animationName);
+		});
+	});
+	await expect(page.getByText(/Faltam .* km/)).toBeVisible();
+	await expect(right).toBeHidden();
+	await fix(-27.042, 80);
+	await expect(right).toBeVisible();
+	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '0.48');
+	await expect(page.locator('.lane svg')).toHaveCount(3);
+	await expect(page.locator('.lane.active')).toHaveCount(1);
+	await expect.poll(() => page.evaluate(() => (window as any).guideAnimations.length)).toBe(1);
+	await page.locator('.lane-reveal').evaluate(async (el) => {
+		await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+	});
+	expect(await stopButton.boundingBox()).toEqual(before);
+	for (const [width, height] of [
+		[844, 390],
+		[640, 360],
+		[360, 800]
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect
+			.poll(async () => {
+				const label = await page.locator('.distance-label').boundingBox();
+				const rider = await page.locator('.map-rider-marker').boundingBox();
+				return !!(
+					label &&
+					rider &&
+					label.x > rider.x + rider.width / 2 &&
+					Math.abs(label.y + label.height / 2 - rider.y - rider.height / 2) < 4
+				);
+			})
+			.toBeTruthy();
+		const board = await page.locator('.guidance').boundingBox();
+		const stop = await page.getByText('Encerrar rota').boundingBox();
+		const badge = await page.locator('.ride-badge').boundingBox();
+		expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
+		const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
+		if (credit)
+			expect(
+				credit.x + credit.width <= board!.x ||
+					credit.y + credit.height <= board!.y ||
+					credit.y >= board!.y + board!.height
+			).toBeTruthy();
+		expect(board!.x).toBeGreaterThanOrEqual(0);
+		expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+	}
+	await fix(-27.0421, 110);
+	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
+	expect(await page.evaluate(() => (window as any).guideAnimations.length)).toBe(1);
+	await fix(-27.051, 90);
+	await expect(right).toBeHidden();
+	await expect(page.locator('.camera')).toHaveCount(0);
 });
