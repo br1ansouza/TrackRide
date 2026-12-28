@@ -9,6 +9,7 @@ import { formatTime } from '#lib/utils/routeFormat.js';
 const SOURCE_ID = 'route-alternatives';
 const HIT_LAYER_ID = 'route-alternatives-hit';
 const SELECTED_ROUTE_LAYER_ID = 'route-line';
+const FADE_MS = 450;
 const HIT_WIDTH_PX = 32;
 const LINE_LAYOUT = { 'line-cap': 'round', 'line-join': 'round' } as const;
 
@@ -59,7 +60,7 @@ export class MapRouteAlternatives {
 			paint: {
 				'line-color': color('route-alternatives-casing'),
 				'line-width': widthByZoom(5, 12, 19),
-				'line-opacity': 0.3
+				'line-opacity': 0
 			}
 		});
 		this.map.addLayer({
@@ -70,7 +71,7 @@ export class MapRouteAlternatives {
 			paint: {
 				'line-color': color('route-alternatives-line'),
 				'line-width': widthByZoom(3, 8, 13),
-				'line-opacity': 0.8
+				'line-opacity': 0
 			}
 		});
 		this.map.addLayer({
@@ -94,7 +95,7 @@ export class MapRouteAlternatives {
 		if (!enabled) this.clear();
 	}
 
-	render(options: RouteData[], selectedIndex: number): void {
+	render(options: RouteData[], selectedIndex: number, reveal = false): void {
 		const selected = options[selectedIndex];
 		const others =
 			this.enabled && selected
@@ -102,6 +103,15 @@ export class MapRouteAlternatives {
 						.map((option, routeIndex) => ({ option, routeIndex }))
 						.filter(({ routeIndex }) => routeIndex !== selectedIndex)
 				: [];
+		const fade = reveal && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		for (const [layer, opacity] of [
+			['route-alternatives-casing', 0.3],
+			['route-alternatives-line', 0.8]
+		] as const) {
+			if (!this.map.getLayer(layer)) continue;
+			this.map.setPaintProperty(layer, 'line-opacity-transition', { duration: fade ? FADE_MS : 0 });
+			this.map.setPaintProperty(layer, 'line-opacity', others.length ? opacity : 0);
+		}
 		this.paths = others.map(({ option }) => option.coords);
 		(this.map.getSource(SOURCE_ID) as maplibregl.GeoJSONSource | undefined)?.setData({
 			type: 'FeatureCollection',
@@ -115,6 +125,13 @@ export class MapRouteAlternatives {
 		this.labels = others.map(({ option, routeIndex }) =>
 			this.createLabel(option, selected, routeIndex)
 		);
+		if (fade) {
+			for (const label of this.labels) {
+				label
+					.getElement()
+					.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
+			}
+		}
 	}
 
 	clear(): void {

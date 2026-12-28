@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Capacitor } from '@capacitor/core';
 	import { onMount } from 'svelte';
 	import { CircleCheck, Info, TriangleAlert, CircleAlert } from 'lucide-svelte';
 	import { Toast } from '@skeletonlabs/skeleton-svelte';
@@ -14,6 +15,9 @@
 
 	onMount(() => {
 		hideSystemBars();
+		if (import.meta.env.PROD && 'serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
+			void navigator.serviceWorker.register('/service-worker.js');
+		}
 	});
 </script>
 

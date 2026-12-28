@@ -96,6 +96,8 @@ export function useRouteSearch() {
 	let weatherFailed = $state(false);
 	let weatherRequestVersion = 0;
 	let routeRequestVersion = 0;
+	let discovery: AbortController | undefined;
+	$effect(() => () => discovery?.abort());
 	let tileError = $state('');
 	let tileRequest: AbortController | undefined;
 	const weatherByOption = new WeakMap<
@@ -148,6 +150,7 @@ export function useRouteSearch() {
 	});
 
 	function resetWeather() {
+		discovery?.abort();
 		planning = false;
 		weatherPoints = [];
 		routeCoords = [];
@@ -308,6 +311,7 @@ export function useRouteSearch() {
 	}
 
 	function lockSelectedRoute() {
+		discovery?.abort();
 		const selected = routeOptions[selectedRouteIndex];
 		const character = optionCharacters[selectedRouteIndex];
 		routeOptions = selected ? [selected] : [];
@@ -337,15 +341,37 @@ export function useRouteSearch() {
 		await processWeather(option);
 	}
 
+	async function revealAlternatives(
+		pending: Promise<RouteData[]>,
+		primary: RouteData,
+		signal: AbortSignal
+	) {
+		const options = await pending;
+		const index = options.indexOf(primary);
+		if (index < 0 || signal.aborted || !mapRef || routeOptions[selectedRouteIndex] !== primary)
+			return;
+		routeOptions = options;
+		selectedRouteIndex = index;
+		optionCharacters = [];
+		mapRef.revealAlternatives(options, index);
+		if (!weatherLoading) void preloadOtherOptions(primary);
+		const characters = await describeRoutes(options).catch(() => []);
+		if (!signal.aborted) optionCharacters = characters;
+	}
+
 	async function executeRoute(isRecalc = false) {
 		if (!originCoords || !destCoords || !mapRef) return;
 		const version = ++routeRequestVersion;
+		discovery?.abort();
+		discovery = new AbortController();
+		const { signal } = discovery;
 		planning = !isRecalc;
 		recalculating = isRecalc;
 
 		try {
 			const waypoints = stops.map((s) => s.coords);
-			const options = await mapRef.drawRouteOptions(originCoords, destCoords, waypoints);
+			const plan = await mapRef.drawRouteOptions(originCoords, destCoords, waypoints, signal);
+			const options = plan?.options ?? [];
 			if (version !== routeRequestVersion) return;
 			const routeData = options[0];
 			routeOptions = [];
@@ -388,9 +414,11 @@ export function useRouteSearch() {
 			selectedRouteIndex = preferred;
 			preferenceChoseRoute = preferred !== 0;
 			if (preferred !== 0) mapRef.showRouteOption(options, preferred);
-			if (options.length > 1 && mobile.isMobile) mobile.setTab('map');
+			if (mobile.isMobile && (options.length > 1 || (plan?.additional && !isRecalc)))
+				mobile.setTab('map');
 			if (stops.length > 0) mapRef.showStopMarkers(stops);
 			planning = false;
+			if (plan?.additional) void revealAlternatives(plan.additional, chosenRoute, signal);
 			await processWeather(chosenRoute);
 		} finally {
 			if (version === routeRequestVersion) {

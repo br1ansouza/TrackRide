@@ -31,6 +31,14 @@ src/routes/api/   # Proxies server-side (geocode, route, forecast, fuel-stations
 
 Peça central: `services/gateway.ts`. No build web, chamadas externas passam pelos proxies em `src/routes/api/`; no build standalone (sem server SvelteKit) o gateway chama OWM/Photon/OSRM/Overpass direto do client.
 
+## Rotas alternativas
+
+O planejador pede até três alternativas ao OSRM. Quando sobra uma única opção em uma viagem de 30 a 1.000 km, ele procura outra rodovia no trecho mais longo entre as paradas. A rota principal aparece primeiro. A busca testa até duas regiões em segundo plano por até seis segundos. A alternativa surge gradualmente no mapa, sem alterar a seleção. Iniciar a navegação ou trocar de rota cancela a busca. O ponto usado para calcular o desvio não vira uma parada do usuário.
+
+O planejador descarta desvios que aumentam a distância em mais de 20%, exigem retorno ou falham nos filtros de duração, sobreposição e possível estrada de terra. A estimativa de pavimento usa a velocidade dos trechos. A consulta não inclui trânsito em tempo real. Se nenhuma opção passar pelos filtros, o app mantém o trajeto original.
+
+Para testar Carvoeira–Curitiba e Carvoeira–Teutônia contra o serviço público, execute `TRACKRIDE_LIVE_OSRM=1 npm run test:e2e -- tests/route-alternatives-live.spec.ts`. Os demais testes de rotas usam respostas simuladas.
+
 ## Modo offline
 
 Pensado pra estrada sem sinal:
