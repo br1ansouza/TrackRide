@@ -1,4 +1,4 @@
-"""Stream Brazilian OSM fuel nodes and way centers to build-fuel.mjs."""
+"""Stream Brazilian OSM fuel nodes and way centers to build-fuel.mts."""
 
 import json
 import sys

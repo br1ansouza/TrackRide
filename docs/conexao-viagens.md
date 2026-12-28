@@ -32,7 +32,7 @@ novo preserva pendências quando um backend antigo não confirma o UUID.
 
 ## Verificações
 
-- `node scripts/connection-sync.test.mjs` (14 cenários de rede, fila, sessão e GPS).
+- `node scripts/connection-sync.test.mts` (14 cenários de rede, fila, sessão e GPS).
 - `cd frontend && npx playwright install chromium && npm run test:e2e` (inicialização, viagem offline, reabertura e falha de armazenamento).
 - `cd frontend && npm run check && npm run build && npm run build:standalone`.
 - `cd backend && RAILS_ENV=test bin/rails db:prepare` e

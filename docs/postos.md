@@ -31,7 +31,7 @@ workdir=$(mktemp -d)
 python3 -m venv "$workdir/venv"
 "$workdir/venv/bin/python" -m pip install osmium==4.4.0
 curl -fL https://download.geofabrik.de/south-america/brazil/brazil-latest.osm.pbf -o "$workdir/brazil.osm.pbf"
-"$workdir/venv/bin/python" scripts/extract-fuel.py "$workdir/brazil.osm.pbf" | node scripts/build-fuel.mjs
+"$workdir/venv/bin/python" scripts/extract-fuel.py "$workdir/brazil.osm.pbf" | node scripts/build-fuel.mts
 cd frontend
 npm run check
 npm run test:e2e -- tests/fuel-catalog.spec.ts
