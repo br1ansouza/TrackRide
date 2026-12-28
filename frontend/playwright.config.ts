@@ -9,6 +9,8 @@ export default defineConfig({
 	workers: 1,
 	use: {
 		serviceWorkers: 'block',
+		permissions: ['geolocation'],
+		geolocation: { latitude: -27.6, longitude: -48.53 },
 		extraHTTPHeaders: testWorker ? { Host: 'trackride.invalid' } : undefined,
 		baseURL: process.env.TRACKRIDE_E2E_URL ?? 'http://127.0.0.1:5174',
 		viewport: { width: 390, height: 844 },
