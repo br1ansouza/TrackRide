@@ -38,13 +38,30 @@ O app também sugere [postos pelo caminho](docs/postos.md) com base na autonomia
 
 ## Navegação e gravação
 
-Durante a navegação, o mapa mostra a próxima manobra, a distância até ela e a faixa indicada. O TrackRide avisa sobre radares à frente e recalcula o trajeto se você sair da rota e tiver conexão.
+Durante a navegação, o mapa mostra a próxima manobra, a distância até ela e a faixa indicada. Se você sair da rota e tiver conexão, o TrackRide recalcula o trajeto.
 
 <p align="center">
   <img src="docs/saida.gif" width="680" alt="O painel de navegação se abre e destaca a faixa da direita para a saída a 970 metros" />
 </p>
 
 Para registrar um percurso sem definir um destino, toque em **Gravar pilotagem**.
+
+## Alertas no caminho
+
+O TrackRide indica a distância até o próximo radar, lombada ou trecho com previsão de chuva. Ao abrir o alerta de chuva, você vê o tempo estimado até o trecho e, quando disponível, um posto no caminho.
+
+<table>
+  <tr>
+    <th width="33%"><sub>Chuva</sub></th>
+    <th width="33%"><sub>Radar</sub></th>
+    <th width="33%"><sub>Lombada</sub></th>
+  </tr>
+  <tr>
+    <td><a href="docs/alerta-chuva.gif"><img src="docs/alerta-chuva.gif" width="210" alt="Alerta de chuva forte aberto com a previsão de chegada e a distância até um posto" /></a></td>
+    <td><a href="docs/alerta-radar.gif"><img src="docs/alerta-radar.gif" width="210" alt="Aproximação de um radar com limite de 60 km/h" /></a></td>
+    <td><a href="docs/alerta-lombada.gif"><img src="docs/alerta-lombada.gif" width="210" alt="Alerta de lombada com a distância em metros" /></a></td>
+  </tr>
+</table>
 
 ## Resumo da viagem
 
