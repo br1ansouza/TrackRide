@@ -817,7 +817,10 @@
 						onClear={route.clearCurrentRoute}
 						approachRoute={route.approachRoute}
 						weatherStale={route.weatherStale}
-						onDownloadTiles={connectivity.online ? () => route.downloadOfflineTiles() : undefined}
+						tileError={route.tileError}
+						onDownloadTiles={connectivity.online && !settings.autoOfflineMaps
+							? () => route.downloadOfflineTiles()
+							: undefined}
 						downloadingTiles={route.downloadingTiles}
 						tileProgress={route.tileProgress}
 						tilesDownloaded={route.tilesDownloaded}
@@ -872,7 +875,10 @@
 							onClear={route.clearCurrentRoute}
 							approachRoute={route.approachRoute}
 							weatherStale={route.weatherStale}
-							onDownloadTiles={connectivity.online ? () => route.downloadOfflineTiles() : undefined}
+							tileError={route.tileError}
+							onDownloadTiles={connectivity.online && !settings.autoOfflineMaps
+								? () => route.downloadOfflineTiles()
+								: undefined}
 							downloadingTiles={route.downloadingTiles}
 							tileProgress={route.tileProgress}
 							tilesDownloaded={route.tilesDownloaded}

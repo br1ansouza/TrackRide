@@ -41,7 +41,7 @@ const forecast = {
 	]
 };
 
-async function openApp(page: Page) {
+async function openApp(page: Page, inlineTiles = false) {
 	const errors: string[] = [];
 	const styleRequests: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
@@ -61,6 +61,16 @@ async function openApp(page: Page) {
 			json: {
 				version: 8,
 				sources: {
+					...(inlineTiles
+						? {
+								streets: {
+									type: 'vector',
+									tiles: ['https://tiles.example.test/{z}/{x}/{y}.mvt'],
+									minzoom: 7,
+									maxzoom: 7
+								}
+							}
+						: {}),
 					credits: {
 						type: 'geojson',
 						attribution: 'OpenStreetMap',
@@ -490,4 +500,53 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 	await fix(-27.051, 90);
 	await expect(right).toBeHidden();
 	await expect(page.locator('.camera')).toHaveCount(0);
+});
+
+test('inline vector tiles download by default, manual preference persists and retries without a popup', async ({
+	page
+}) => {
+	let failures = false,
+		requests = 0;
+	await page.route('https://tiles.example.test/**', (r) => {
+		requests++;
+		return r.fulfill({ status: failures ? 503 : 204, headers: cors });
+	});
+	await openApp(page, true);
+	const profile = page.getByRole('button', { name: 'Perfil', exact: true });
+	const toggle = page.getByRole('switch', { name: 'Baixar mapa automaticamente' });
+	const manual = page.getByRole('button', { name: /Baixar mapa offline/ });
+	const weather = page.getByRole('button', { name: 'Clima', exact: true });
+	await profile.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+	await expect(page.getByText(/O traçado da rota já fica salvo/)).toBeVisible();
+	await page.getByRole('button', { name: 'Mapa', exact: true }).click();
+	await planRoute(page);
+	await weather.click();
+	await expect(manual).toHaveCount(0);
+	await expect.poll(() => requests).toBeGreaterThan(8);
+	await profile.click();
+	await toggle.click();
+	await page.reload();
+	await profile.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await page.getByRole('button', { name: 'Mapa', exact: true }).click();
+	await page.evaluate(async () => {
+		const db = await new Promise<IDBDatabase>((resolve) => {
+			const r = indexedDB.open('trackride');
+			r.onsuccess = () => resolve(r.result);
+		});
+		const t = db.transaction('tiles', 'readwrite');
+		t.objectStore('tiles').clear();
+		await new Promise((resolve) => (t.oncomplete = resolve));
+		db.close();
+	});
+	failures = true;
+	await planRoute(page);
+	await weather.click();
+	await manual.click();
+	await expect(page.getByText('Tentar baixar mapa novamente')).toBeVisible();
+	await expect(page.getByText('Falha no download')).toHaveCount(0);
+	failures = false;
+	await page.getByText('Tentar baixar mapa novamente').click();
+	await expect(page.getByText('Mapa offline salvo')).toBeVisible();
 });

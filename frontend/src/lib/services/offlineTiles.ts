@@ -16,10 +16,21 @@ const STYLE_CACHE_KEYS: Record<ThemeMode, string> = {
 };
 const SPRITE_FILES = ['.json', '.png', '@2x.json', '@2x.png'];
 const PROTOCOL = 'offline';
-const PREFETCH_ZOOMS = [7, 8, 9, 10, 11, 12, 13, 14];
+const PREFETCH_ZOOMS = [7, 8, 9, 10, 11, 12, 13, 14, 15];
 const DECIMATE_STEP_M = 1000;
 const CONCURRENCY = 6;
-const TEMPLATE_CACHE_KEY = 'map-tile-template';
+// Keep the exact source in use by MapLibre, even during a background style refresh.
+let activeSource: VectorSourceSpecification | undefined;
+function activateStyle(style: StyleSpecification) {
+	activeSource = Object.values(style.sources).find(
+		(s): s is VectorSourceSpecification => s.type === 'vector' && !!s.tiles?.length
+	);
+	if (activeSource?.tiles) {
+		const url = activeSource.tiles[0];
+		activeSource.tiles = [url.startsWith('offline://') ? url : toProtocolUrl(url)];
+	}
+	return style;
+}
 
 let protocolRegistered = false;
 
@@ -71,15 +82,16 @@ export async function prepareMapStyle(
 			void refreshMapStyle(mode);
 			void warmMapStyle(otherMode(mode));
 		}
-		return { style: cached, mode };
+		return { style: activateStyle(cached), mode };
 	}
 	const fresh = navigator.onLine ? await refreshMapStyle(mode) : null;
 	if (fresh) {
 		void warmMapStyle(otherMode(mode));
-		return { style: fresh, mode };
+		return { style: activateStyle(fresh), mode };
 	}
 	const fallback = await cachedStyle(otherMode(mode));
-	if (fallback) return { style: fallback, mode: otherMode(mode) };
+	if (fallback) return { style: activateStyle(fallback), mode: otherMode(mode) };
+	activeSource = undefined;
 	// A saved route and live GPS must work even if the base style was evicted.
 	return {
 		mode,
@@ -133,9 +145,6 @@ async function refreshMapStyle(mode: ThemeMode): Promise<StyleSpecification | nu
 			vectorSource.tiles = [toProtocolUrl(template)];
 			vectorSource.minzoom = tileJson.minzoom ?? 0;
 			vectorSource.maxzoom = tileJson.maxzoom ?? 14;
-			idbPut('cache', TEMPLATE_CACHE_KEY, template).catch((error) =>
-				console.error('Falha ao cachear template:', error)
-			);
 		}
 		if (style.glyphs) style.glyphs = toProtocolUrl(style.glyphs);
 		if (style.sprite && typeof style.sprite === 'string')
@@ -171,21 +180,25 @@ export interface PrefetchResult {
 
 export async function prefetchRouteTiles(
 	coords: LatLng[],
-	onProgress: (done: number, total: number) => void
+	onProgress: (done: number, total: number) => void,
+	signal: AbortSignal
 ): Promise<PrefetchResult> {
-	const cachedTemplate = await idbGet<string>('cache', TEMPLATE_CACHE_KEY);
-	if (!cachedTemplate) throw new Error('Template de tiles indisponível');
-	const template: string = cachedTemplate;
-
-	const tiles = corridorTiles(decimate(coords, DECIMATE_STEP_M), PREFETCH_ZOOMS);
-	const queue = [...tiles];
+	const source = activeSource;
+	if (!source?.tiles?.[0]) throw new Error('Mapa indisponível');
+	const template = toFetchUrl(source.tiles[0]);
+	const zooms = PREFETCH_ZOOMS.filter(
+		(z) => z >= (source.minzoom ?? 0) && z <= (source.maxzoom ?? 14)
+	);
+	if (!zooms.length) throw new Error('Escala de mapa indisponível');
+	const tiles = corridorTiles(decimate(coords, DECIMATE_STEP_M), zooms);
+	let next = 0;
 	let done = 0;
 	let downloaded = 0;
 	let failed = 0;
 
 	async function worker(): Promise<void> {
-		let tile = queue.shift();
-		while (tile) {
+		while (next < tiles.length && !signal.aborted && navigator.onLine) {
+			const tile = tiles[next++];
 			const url = template
 				.replace('{z}', String(tile.z))
 				.replace('{x}', String(tile.x))
@@ -193,11 +206,13 @@ export async function prefetchRouteTiles(
 			const existing = await idbGet<ArrayBuffer>('tiles', url).catch(() => undefined);
 			if (existing === undefined) {
 				try {
-					const response = await fetch(url);
+					const response = await fetch(url, {
+						signal: AbortSignal.any([signal, AbortSignal.timeout(12000)])
+					});
 					if (response.ok) {
 						await idbPut('tiles', url, await response.arrayBuffer());
 						downloaded++;
-					} else if (response.status !== 204) {
+					} else {
 						failed++;
 					}
 				} catch {
@@ -206,10 +221,9 @@ export async function prefetchRouteTiles(
 			}
 			done++;
 			onProgress(done, tiles.length);
-			tile = queue.shift();
 		}
 	}
 
 	await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-	return { downloaded, failed, total: tiles.length };
+	return { downloaded, failed: failed + tiles.length - done, total: tiles.length };
 }
