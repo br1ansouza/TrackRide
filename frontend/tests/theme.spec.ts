@@ -263,6 +263,7 @@ test('riding mode moves on tap, persists after success and rolls back after erro
 });
 
 test('one switch disables ride alerts across reloads', async ({ page }) => {
+	await page.context().setGeolocation({ latitude: -27, longitude: -48.5, accuracy: 5 });
 	const { errors } = await openApp(page);
 	const profile = page.getByRole('button', { name: 'Perfil', exact: true });
 	const toggle = page.getByRole('switch', { name: 'Alertas durante o percurso' });
@@ -277,8 +278,6 @@ test('one switch disables ride alerts across reloads', async ({ page }) => {
 	await page.route('**/api/road-pois**', (request) =>
 		request.fulfill({ json: [{ kind: 'stop', lat: -27.0005, lon: -48.5 }] })
 	);
-	await page.context().grantPermissions(['geolocation']);
-	await page.context().setGeolocation({ latitude: -27, longitude: -48.5, accuracy: 5 });
 	await planRoute(page);
 	let requests = 0;
 	await page.route('**/api/forecast**', (request) => {
