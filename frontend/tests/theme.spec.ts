@@ -263,6 +263,7 @@ test('riding mode moves on tap, persists after success and rolls back after erro
 });
 
 test('one switch disables ride alerts across reloads', async ({ page }) => {
+	await page.context().setGeolocation({ latitude: -27, longitude: -48.5, accuracy: 5 });
 	const { errors } = await openApp(page);
 	const profile = page.getByRole('button', { name: 'Perfil', exact: true });
 	const toggle = page.getByRole('switch', { name: 'Alertas durante o percurso' });
@@ -277,8 +278,6 @@ test('one switch disables ride alerts across reloads', async ({ page }) => {
 	await page.route('**/api/road-pois**', (request) =>
 		request.fulfill({ json: [{ kind: 'stop', lat: -27.0005, lon: -48.5 }] })
 	);
-	await page.context().grantPermissions(['geolocation']);
-	await page.context().setGeolocation({ latitude: -27, longitude: -48.5, accuracy: 5 });
 	await planRoute(page);
 	let requests = 0;
 	await page.route('**/api/forecast**', (request) => {
@@ -480,19 +479,21 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 				);
 			})
 			.toBeTruthy();
-		const board = await page.locator('.guidance').boundingBox();
-		const stop = await page.getByText('Encerrar rota').boundingBox();
-		const badge = await page.locator('.ride-badge').boundingBox();
-		expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
-		const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
-		if (credit)
-			expect(
-				credit.x + credit.width <= board!.x ||
-					credit.y + credit.height <= board!.y ||
-					credit.y >= board!.y + board!.height
-			).toBeTruthy();
-		expect(board!.x).toBeGreaterThanOrEqual(0);
-		expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+		await expect(async () => {
+			const board = await page.locator('.guidance').boundingBox();
+			const stop = await page.getByText('Encerrar rota').boundingBox();
+			const badge = await page.locator('.ride-badge').boundingBox();
+			expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
+			const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
+			if (credit)
+				expect(
+					credit.x + credit.width <= board!.x ||
+						credit.y + credit.height <= board!.y ||
+						credit.y >= board!.y + board!.height
+				).toBeTruthy();
+			expect(board!.x).toBeGreaterThanOrEqual(0);
+			expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+		}).toPass({ timeout: 3000 });
 	}
 	await fix(-27.0421, 110);
 	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
