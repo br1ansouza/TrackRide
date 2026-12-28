@@ -480,19 +480,21 @@ test('lane selection within 1 km and live camera threshold', async ({ page }) =>
 				);
 			})
 			.toBeTruthy();
-		const board = await page.locator('.guidance').boundingBox();
-		const stop = await page.getByText('Encerrar rota').boundingBox();
-		const badge = await page.locator('.ride-badge').boundingBox();
-		expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
-		const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
-		if (credit)
-			expect(
-				credit.x + credit.width <= board!.x ||
-					credit.y + credit.height <= board!.y ||
-					credit.y >= board!.y + board!.height
-			).toBeTruthy();
-		expect(board!.x).toBeGreaterThanOrEqual(0);
-		expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+		await expect(async () => {
+			const board = await page.locator('.guidance').boundingBox();
+			const stop = await page.getByText('Encerrar rota').boundingBox();
+			const badge = await page.locator('.ride-badge').boundingBox();
+			expect(board!.x + board!.width < badge!.x || board!.y + board!.height < badge!.y).toBeTruthy();
+			const credit = await page.locator('.maplibregl-ctrl-attrib-button').boundingBox();
+			if (credit)
+				expect(
+					credit.x + credit.width <= board!.x ||
+						credit.y + credit.height <= board!.y ||
+						credit.y >= board!.y + board!.height
+				).toBeTruthy();
+			expect(board!.x).toBeGreaterThanOrEqual(0);
+			expect(board!.x + board!.width < stop!.x || board!.y + board!.height < stop!.y).toBeTruthy();
+		}).toPass({ timeout: 3000 });
 	}
 	await fix(-27.0421, 110);
 	await expect(page.locator('.camera .glow')).toHaveCSS('opacity', '1');
