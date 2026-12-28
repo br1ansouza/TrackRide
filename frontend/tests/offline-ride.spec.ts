@@ -354,6 +354,7 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 		const state = window as any;
 		state.androidBridge = {};
 		state.feeds = new Map();
+		const listeners = new Map<string, Function>();
 		let id = 0;
 		state.Capacitor = {
 			PluginHeaders: [
@@ -368,6 +369,8 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 				{
 					name: 'Geolocation',
 					methods: [
+						{ name: 'addListener', rtype: 'callback' },
+						{ name: 'removeListener', rtype: 'promise' },
 						{ name: 'watchPosition', rtype: 'callback' },
 						{ name: 'clearWatch', rtype: 'promise' }
 					]
@@ -375,19 +378,22 @@ test('Android starts both location feeds offline and removes them on stop', asyn
 			],
 			nativeCallback(plugin: string, method: string, options: unknown, callback: Function) {
 				const key = String(++id);
-				state.feeds.set(key, { plugin, callback, options });
+				// Location button events are independent of the GPS watches.
+				if (method === 'addListener') listeners.set(key, callback);
+				else state.feeds.set(key, { plugin, callback, options });
 				return key;
 			},
 			async nativePromise(
 				plugin: string,
 				method: string,
-				options: { id: string; enabled?: boolean }
+				options: { id: string; callbackId: string; enabled?: boolean }
 			) {
 				if (plugin === 'RideScreen') {
 					state.awake = options.enabled;
 					return;
 				}
-				state.feeds.delete(options.id);
+				if (method === 'removeListener') listeners.delete(options.callbackId);
+				else state.feeds.delete(options.id);
 			}
 		};
 	});
