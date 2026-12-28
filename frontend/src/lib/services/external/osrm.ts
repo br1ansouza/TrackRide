@@ -7,11 +7,20 @@ export interface OsrmRouteResponse {
 	routes: {
 		geometry: { coordinates: [number, number][] };
 		legs: {
+			distance?: number;
 			annotation?: { duration?: number[]; distance?: number[] };
 			steps?: {
+				ref?: string;
+				geometry?: { coordinates: [number, number][] };
 				distance: number;
 				duration: number;
-				maneuver?: { modifier?: string; type: string; location: [number, number] };
+				maneuver?: {
+					bearing_before?: number;
+					bearing_after?: number;
+					modifier?: string;
+					type: string;
+					location: [number, number];
+				};
 				intersections?: {
 					location: [number, number];
 					lanes?: { valid: boolean; indications?: string[] }[];
