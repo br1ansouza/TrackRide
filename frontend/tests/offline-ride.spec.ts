@@ -136,6 +136,7 @@ async function prepareRide(page: Page, native = false) {
 		};
 	});
 	await page.goto('/');
+	await page.getByRole('button', { name: 'Fechar aviso', exact: true }).click();
 	await page.getByRole('button', { name: 'Começar rota', exact: true }).click();
 	if (native) return { errors, ids, payloads };
 	await page.waitForFunction(() => (window as any).gpsCallbacks.size === 2);
