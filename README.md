@@ -40,25 +40,21 @@ O app também sugere [postos pelo caminho](docs/postos.md) com base na autonomia
 
 Durante a navegação, o mapa mostra a próxima manobra, a distância até ela e a faixa indicada. O TrackRide avisa sobre radares à frente e recalcula o trajeto se você sair da rota e tiver conexão.
 
-Para registrar um percurso sem definir um destino, toque em **Gravar pilotagem**.
-
 <p align="center">
-  <img src="docs/horizontal.png" width="680" alt="Navegação na horizontal com a faixa da direita destacada para uma saída a 970 metros" />
+  <img src="docs/saida.gif" width="680" alt="O painel de navegação se abre e destaca a faixa da direita para a saída a 970 metros" />
 </p>
+
+Para registrar um percurso sem definir um destino, toque em **Gravar pilotagem**.
 
 ## Resumo da viagem
 
-O resumo mostra o trajeto, a distância percorrida, a velocidade média e o tempo em movimento e nas paradas. Sem sinal, o app salva a viagem no aparelho e [sincroniza os dados quando a conexão volta](docs/conexao-viagens.md).
+Ao encerrar a viagem, você pode conferir o trajeto, a distância, a velocidade média e o tempo em movimento e nas paradas. Antes de salvar o resumo como imagem, você pode ocultar o traçado e a velocidade máxima.
 
 <p align="center">
-  <img src="docs/tracking.png" width="225" alt="Navegação na vertical com distância restante, velocidade e aviso de radar à frente" />
-  &nbsp;
-  <img src="docs/resumo.png" width="225" alt="Resumo da viagem com distância, tempo em movimento, paradas e velocidade média" />
-  &nbsp;
-  <img src="docs/cartao.png" width="225" alt="Prévia da imagem da viagem e opções para ocultar o trajeto e a velocidade máxima" />
+  <img src="docs/resumo.png" width="235" alt="Resumo da viagem do Centro ao João Paulo com o traçado e as estatísticas do percurso" />
 </p>
 
-Você pode ocultar o traçado e a velocidade máxima antes de salvar a imagem na galeria.
+Sem sinal, o app salva a viagem no aparelho e [sincroniza os dados quando a conexão volta](docs/conexao-viagens.md).
 
 <sub>Capturas do app com GPS, clima e alertas simulados. Mapas © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> e © <a href="https://carto.com/attributions">CARTO</a>.</sub>
 
