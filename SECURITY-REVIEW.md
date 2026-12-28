@@ -4,7 +4,7 @@ Escopo: código e artefatos locais. Sem acesso aos domínios publicados, bancos 
 
 ## Arquitetura
 
-SvelteKit com adapter Cloudflare: `frontend/wrangler.jsonc` publica `.svelte-kit/cloudflare`, separando `_worker.js` dos assets via `.assetsignore` gerado. APK usa adapter-static e build-standalone. Rails API no Render, Postgres/PostGIS no Neon segundo contexto local; Docker Compose local possui Postgres, Redis e Mailpit. API serve `backend/public`, não a raiz Rails. Não há SQLite ou painel administrativo dedicado nesta implementação.
+SvelteKit com adapter Cloudflare: `frontend/wrangler.jsonc` publica `.cloudflare/output/v1/workers/default`, com o código do Worker em `bundle` e os arquivos públicos em `assets`. APK usa adapter-static e build-standalone. Rails API no Render, Postgres/PostGIS no Neon segundo contexto local; Docker Compose local possui Postgres, Redis e Mailpit. API serve `backend/public`, não a raiz Rails. Não há SQLite ou painel administrativo dedicado nesta implementação.
 
 ## Achados
 

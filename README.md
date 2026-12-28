@@ -106,7 +106,7 @@ Abra [localhost:5173](http://localhost:5173) e crie uma conta. A API roda na por
 <details>
 <summary>Gerar um APK de teste</summary>
 
-Com o JDK 21 e o Android SDK instalados, configure em `frontend/.env` as URLs que o celular consegue acessar. Use `VITE_API_URL` para a API Rails e `VITE_PROXY_URL` para o servidor SvelteKit que atende a previsão.
+Com o JDK 21 e o Android SDK 37 instalados, configure em `frontend/.env` as URLs que o celular consegue acessar. Use `VITE_API_URL` para a API Rails e `VITE_PROXY_URL` para o servidor SvelteKit que atende a previsão.
 
 ```bash
 cd frontend
@@ -114,6 +114,6 @@ cp capacitor.config.example.ts capacitor.config.ts
 npm run cap:build
 ```
 
-O APK fica em `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+O app exige Android 8.0 ou superior. O APK fica em `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 </details>

@@ -26,7 +26,7 @@ export default defineConfig({
 		? undefined
 		: {
 				command: testWorker
-					? 'wrangler dev --local --ip 127.0.0.1 --port 5174'
+					? 'wrangler dev --config wrangler.jsonc --local --ip 127.0.0.1 --port 5174'
 					: 'npm run dev -- --host 127.0.0.1 --port 5174',
 				url: 'http://127.0.0.1:5174/login',
 				timeout: 60000,
