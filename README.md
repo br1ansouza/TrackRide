@@ -77,7 +77,7 @@ Sem sinal, o app salva a viagem no aparelho e [sincroniza os dados quando a cone
 
 ## Como foi feito
 
-As versões web e Android compartilham a mesma interface, desenvolvida em **SvelteKit 3, Svelte 6 e TypeScript**. No Android, o **Capacitor 8** dá acesso ao GPS em segundo plano, inclusive com a tela bloqueada.
+As versões web e Android compartilham a mesma interface, desenvolvida em **SvelteKit 3, Svelte 6 e TypeScript**. No Android, o **Capacitor** dá acesso ao GPS em segundo plano, inclusive com a tela bloqueada.
 
 O **MapLibre** desenha o mapa, o **Photon** encontra os lugares e o **OSRM** calcula os trajetos. A previsão vem do **OpenWeatherMap**. A API em **Rails 8.1** guarda as viagens no **PostgreSQL 16** e usa o **PostGIS** para encontrar rotas próximas.
 
