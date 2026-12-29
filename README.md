@@ -77,7 +77,7 @@ Sem sinal, o app salva a viagem no aparelho e [sincroniza os dados quando a cone
 
 ## Como foi feito
 
-As versões web e Android compartilham a mesma interface, desenvolvida em **SvelteKit 3, Svelte 6 e TypeScript**. No Android, o **Capacitor 8** dá acesso ao GPS em segundo plano, inclusive com a tela bloqueada.
+As versões web e Android compartilham a mesma interface, desenvolvida em **SvelteKit 3, Svelte 6 e TypeScript**. No Android, o **Capacitor** dá acesso ao GPS em segundo plano, inclusive com a tela bloqueada.
 
 O **MapLibre** desenha o mapa, o **Photon** encontra os lugares e o **OSRM** calcula os trajetos. A previsão vem do **OpenWeatherMap**. A API em **Rails 8.1** guarda as viagens no **PostgreSQL 16** e usa o **PostGIS** para encontrar rotas próximas.
 
@@ -106,7 +106,7 @@ Abra [localhost:5173](http://localhost:5173) e crie uma conta. A API roda na por
 <details>
 <summary>Gerar um APK de teste</summary>
 
-Com o JDK 21 e o Android SDK instalados, configure em `frontend/.env` as URLs que o celular consegue acessar. Use `VITE_API_URL` para a API Rails e `VITE_PROXY_URL` para o servidor SvelteKit que atende a previsão.
+Com o JDK 21 e o Android SDK 37 instalados, configure em `frontend/.env` as URLs que o celular consegue acessar. Use `VITE_API_URL` para a API Rails e `VITE_PROXY_URL` para o servidor SvelteKit que atende a previsão.
 
 ```bash
 cd frontend
@@ -114,6 +114,6 @@ cp capacitor.config.example.ts capacitor.config.ts
 npm run cap:build
 ```
 
-O APK fica em `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
+O app exige Android 8.0 ou superior. O APK fica em `frontend/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 </details>
